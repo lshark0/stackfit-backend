@@ -1,5 +1,6 @@
 const { all, get, run } = require('./db');
 const { addNotification, pushTo } = require('./notify');
+const { isBlockedBetween } = require('./blocks');
 
 // 마감일이 지난 공고를 자동으로 마감 처리합니다. 이게 없으면 jobs.status가 계속 'open'으로
 // 남아, 지원 화면(매칭률 순)에서는 d_day로만 걸러지고 기업의 "등록한 공고"에는 계속 활성 상태로
@@ -13,7 +14,7 @@ async function closeExpiredJobs() {
 // notifications 테이블에 같은 공고로 이미 보낸 기록이 있으면 건너뛰어, 여러 번 실행돼도 중복 발송되지 않습니다.
 async function checkDeadlineAlerts() {
   const rows = await all(
-    `SELECT sj.freelancer_id, j.id AS job_id, j.title, j.deadline
+    `SELECT sj.freelancer_id, j.id AS job_id, j.company_id, j.title, j.deadline
      FROM saved_jobs sj
      JOIN jobs j ON j.id = sj.job_id
      WHERE j.status = 'open' AND j.deadline IS NOT NULL`
@@ -33,6 +34,8 @@ async function checkDeadlineAlerts() {
       [r.freelancer_id, link]
     );
     if (already) continue;
+    // 차단 관계인 기업의 공고는 지원할 수 없으므로 마감 임박 알림도 보내지 않습니다(개선-018 보완).
+    if (await isBlockedBetween(r.freelancer_id, r.company_id)) continue;
 
     const body = `"${r.title}" 공고가 내일 마감돼요.`;
     await addNotification(r.freelancer_id, { tag: '마감임박', title: '저장한 공고 마감이 임박했어요', body, link });

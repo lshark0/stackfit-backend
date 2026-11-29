@@ -220,7 +220,7 @@ router.get('/', optionalAuth, async (req, res) => {
 // 잡코리아 스타일: 프리랜서가 최근 조회한 공고 목록 ("최근 본 공고")
 // /:id 라우트보다 먼저 등록해야 'recent-views'가 :id로 잡히지 않습니다.
 router.get('/recent-views', requireAuth, requireRole('freelancer'), async (req, res) => {
-  const rows = await all(
+  let rows = await all(
     `SELECT j.* FROM jobs j
      JOIN (
        SELECT job_id, MAX(created_at) AS viewed_at
@@ -232,6 +232,9 @@ router.get('/recent-views', requireAuth, requireRole('freelancer'), async (req, 
      LIMIT 10`,
     [req.user.id]
   );
+  // 차단 관계인 기업의 공고는 최근 본 공고에서도 뺍니다(공고 목록과 같은 기준, 개선-018 보완).
+  const blocked = await blockedIdSet(req.user.id);
+  if (blocked.size) rows = rows.filter((j) => !blocked.has(Number(j.company_id)));
   const p = await get('SELECT stack_json FROM freelancer_profiles WHERE user_id = ?', [req.user.id]);
   const profileStack = p ? JSON.parse(p.stack_json) : [];
   const jobs = [];

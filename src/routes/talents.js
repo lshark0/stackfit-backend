@@ -113,7 +113,7 @@ router.get('/', requireAuth, requireRole('company'), async (req, res) => {
 // '/:userId'보다 먼저 등록해야 'recent-views'가 :userId로 잡히지 않습니다.
 router.get('/recent-views', requireAuth, requireRole('company'), async (req, res) => {
   const { matchJob, matchJobs, jobStack } = await resolveMatchJob(req.user.id, req.query.jobId);
-  const rows = await all(
+  let rows = await all(
     `SELECT f.* FROM freelancer_profiles f
      JOIN (
        SELECT freelancer_id, MAX(created_at) AS viewed_at
@@ -125,6 +125,9 @@ router.get('/recent-views', requireAuth, requireRole('company'), async (req, res
      LIMIT 10`,
     [req.user.id]
   );
+  // 차단 관계인 인재는 최근 본 인재에서도 뺍니다(검색·추천과 같은 기준, 개선-018 보완).
+  const blocked = await blockedIdSet(req.user.id);
+  if (blocked.size) rows = rows.filter((t) => !blocked.has(Number(t.user_id)));
   const proposalRows = await all('SELECT freelancer_id FROM proposals WHERE company_id = ?', [req.user.id]);
   const proposedIds = new Set(proposalRows.map(p => p.freelancer_id));
   const savedRows = await all('SELECT freelancer_id FROM saved_talents WHERE company_id = ?', [req.user.id]);
@@ -154,13 +157,16 @@ router.get('/recent-views', requireAuth, requireRole('company'), async (req, res
 // [기업] 관심 인재 목록
 router.get('/saved', requireAuth, requireRole('company'), async (req, res) => {
   const { matchJob, matchJobs, jobStack, scoreJob } = await resolveMatchJob(req.user.id, req.query.jobId);
-  const rows = await all(
+  let rows = await all(
     `SELECT f.* FROM saved_talents s
      JOIN freelancer_profiles f ON f.user_id = s.freelancer_id
      WHERE s.company_id = ?
      ORDER BY s.created_at DESC, s.id DESC`,
     [req.user.id]
   );
+  // 차단 관계인 인재는 관심 인재 목록에서 숨깁니다(저장 기록은 지우지 않아 차단을 풀면 다시 보임).
+  const blocked = await blockedIdSet(req.user.id);
+  if (blocked.size) rows = rows.filter((t) => !blocked.has(Number(t.user_id)));
   const proposalRows = await all('SELECT freelancer_id FROM proposals WHERE company_id = ?', [req.user.id]);
   const proposedIds = new Set(proposalRows.map(p => p.freelancer_id));
   const ratingById = await getRatingSummaries(rows.map((t) => t.user_id));
