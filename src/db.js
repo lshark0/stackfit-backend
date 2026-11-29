@@ -68,6 +68,8 @@ if (USE_POSTGRES) {
     await ensureColumnPg('projects', 'company_agreed', 'INTEGER NOT NULL DEFAULT 0');
     await ensureColumnPg('projects', 'freelancer_agreed', 'INTEGER NOT NULL DEFAULT 0');
     await ensureColumnPg('projects', 'contracted_at', 'TEXT');
+    await ensureColumnPg('projects', 'end_date', 'TEXT');
+    await ensureColumnPg('projects', 'end_alert_at', 'TEXT');
     await ensureColumnPg('projects', 'completed_at', 'TEXT');
     await ensureColumnPg('projects', 'contract_filename', 'TEXT');
     await ensureColumnPg('projects', 'contract_original_name', 'TEXT');
@@ -237,6 +239,8 @@ if (USE_POSTGRES) {
     try { db.exec('ALTER TABLE projects ADD COLUMN company_agreed INTEGER NOT NULL DEFAULT 0'); } catch (e) {}
     try { db.exec('ALTER TABLE projects ADD COLUMN freelancer_agreed INTEGER NOT NULL DEFAULT 0'); } catch (e) {}
     try { db.exec('ALTER TABLE projects ADD COLUMN contracted_at TEXT'); } catch (e) {}
+    try { db.exec('ALTER TABLE projects ADD COLUMN end_date TEXT'); } catch (e) {} // 종료 예정일 YYYY-MM-DD(개선-009)
+    try { db.exec('ALTER TABLE projects ADD COLUMN end_alert_at TEXT'); } catch (e) {} // 종료 2주 전 기업 알림 보낸 시각(개선-009)
     try { db.exec('ALTER TABLE projects ADD COLUMN completed_at TEXT'); } catch (e) {}
     try { db.exec('ALTER TABLE projects ADD COLUMN contract_filename TEXT'); } catch (e) {}
     try { db.exec('ALTER TABLE projects ADD COLUMN contract_original_name TEXT'); } catch (e) {}

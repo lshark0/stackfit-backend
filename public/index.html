@@ -3003,6 +3003,41 @@ async function runProjectAction(key, url, successMsg){
   finally{ busyActions.delete(key); }
 }
 
+// 종료 예정일(개선-009): 계약 체결 후 진행 중인 프로젝트에 표시합니다. 기업은 날짜를 정하거나 바꿀 수 있고,
+// 종료 14일 전에 '기간 연장·후속 인력' 알림을 받습니다. 기간 문구를 읽을 수 있으면 계약 때 자동으로 채워져 있어요.
+function projectEndDateHtml(p, isCompany){
+  if(p.status !== '진행중' || p.stage < 2) return '';
+  const today = kstToday();
+  let label = '<span style="color:var(--slate);">미정</span>';
+  if(p.end_date){
+    const dt = new Date(p.end_date+'T00:00:00');
+    const days = Math.round((new Date(p.end_date+'T00:00:00Z') - new Date(today+'T00:00:00Z')) / 86400000);
+    const dd = days > 0 ? `D-${days}` : days === 0 ? '오늘' : '지남';
+    const soon = days >= 0 && days <= 14;
+    label = `<b>${dt.getMonth()+1}/${dt.getDate()}(${'일월화수목금토'[dt.getDay()]})</b> <span class="tag ${soon?'on':''}" style="border-radius:999px; font-size:11px; padding:2px 8px;">${dd}</span>`;
+  }
+  const editor = isCompany && p.stage === 2
+    ? `<label class="btn btn-ghost" style="width:auto; padding:6px 10px; font-size:12px; margin-left:auto; position:relative;">${p.end_date ? '바꾸기' : '정하기'}
+         <input type="date" value="${esc(p.end_date||'')}" min="${today}" aria-label="종료 예정일" style="position:absolute; inset:0; opacity:0; width:100%; cursor:pointer;" onchange="setProjectEndDate(${p.id}, this.value)">
+       </label>` : '';
+  const hint = isCompany && p.stage === 2
+    ? `<div class="page-sub" style="margin-top:4px;">${p.end_date ? '종료 2주 전에 기간 연장·후속 인력 준비 알림을 보내 드려요.' : '종료 예정일을 정하면 2주 전에 기간 연장·후속 인력 준비 알림을 보내 드려요.'}</div>` : '';
+  return `<div style="margin-top:8px;">
+    <div class="icon-meta" style="display:flex; align-items:center; gap:6px;"><span class="im">${I.calendar}종료 예정 ${label}</span>${editor}</div>${hint}
+  </div>`;
+}
+async function setProjectEndDate(id, value){
+  const key = `end-${id}`;
+  if(busyActions.has(key)) return;
+  busyActions.add(key);
+  try{
+    await apiFetch(`/projects/${id}/end-date`, {method:'POST', body:{endDate: value || ''}});
+    toast(value ? '종료 예정일을 저장했어요' : '종료 예정일을 지웠어요');
+    go('projects');
+  }catch(e){ toast(e.message); }
+  finally{ busyActions.delete(key); }
+}
+
 // 계약 체결 후 30초 설문: 기존 방식과 비교할 기준값(이전 경로·걸리던 기간·조건 적합도·계약까지 접촉 수)과 재이용 의향을 받습니다.
 const SURVEY_CHANNEL_OPTS = [['referral','지인·인맥 소개'],['agency','에이전시·파견업체'],['jobboard','다른 구인 사이트'],['community','커뮤니티·오픈채팅'],['first','이번이 처음이에요']];
 const SURVEY_DAY_OPTS = [[2,'1~2일'],[4,'3~5일'],[7,'1주 정도'],[14,'2주 정도'],[30,'한 달 이상'],['','잘 모르겠어요']];
@@ -4405,6 +4440,7 @@ async function screenProjects(){
             ${p.contracted_at ? `<span class="im">${I.calendar}계약 체결 <b>${fmtDate(p.contracted_at)}</b></span>` : ''}
             ${p.completed_at ? `<span class="im">${I.checkCircle}완료 <b>${fmtDate(p.completed_at)}</b></span>` : ''}
           </div>` : ''}
+        ${projectEndDateHtml(p, isCompany)}
         ${stepsGraphic(p.status==='완료' ? 4 : p.stage, steps)}
         ${projectActionHtml(p, isCompany)}
         ${p.contracted_at && !p.mySurveyDone ? contractSurveyHtml(p, isCompany) : ''}
