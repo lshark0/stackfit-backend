@@ -3020,8 +3020,11 @@ function projectEndDateHtml(p, isCompany){
     ? `<label class="btn btn-ghost" style="width:auto; padding:6px 10px; font-size:12px; margin-left:auto; position:relative;">${p.end_date ? '바꾸기' : '정하기'}
          <input type="date" value="${esc(p.end_date||'')}" min="${today}" aria-label="종료 예정일" style="position:absolute; inset:0; opacity:0; width:100%; cursor:pointer;" onchange="setProjectEndDate(${p.id}, this.value)">
        </label>` : '';
+  // 프리랜서에게는 종료 30일 전에 다음 프로젝트 맞춤 공고를 추천해 준다고 안내합니다(개선-010).
   const hint = isCompany && p.stage === 2
-    ? `<div class="page-sub" style="margin-top:4px;">${p.end_date ? '종료 2주 전에 기간 연장·후속 인력 준비 알림을 보내 드려요.' : '종료 예정일을 정하면 2주 전에 기간 연장·후속 인력 준비 알림을 보내 드려요.'}</div>` : '';
+    ? `<div class="page-sub" style="margin-top:4px;">${p.end_date ? '종료 2주 전에 기간 연장·후속 인력 준비 알림을 보내 드려요.' : '종료 예정일을 정하면 2주 전에 기간 연장·후속 인력 준비 알림을 보내 드려요.'}</div>`
+    : (!isCompany && p.stage === 2 && p.end_date
+      ? `<div class="page-sub" style="margin-top:4px;">종료 30일 전에 끝난 다음 날부터 투입할 수 있는 맞춤 공고를 추천해 드려요.</div>` : '');
   return `<div style="margin-top:8px;">
     <div class="icon-meta" style="display:flex; align-items:center; gap:6px;"><span class="im">${I.calendar}종료 예정 ${label}</span>${editor}</div>${hint}
   </div>`;

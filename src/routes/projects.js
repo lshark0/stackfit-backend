@@ -281,7 +281,7 @@ router.post('/:id/end-date', requireAuth, async (req, res) => {
   if (raw && !isValidYmd(raw)) return res.status(400).json({ error: '날짜를 다시 확인해주세요.' });
   const endDate = raw || null;
   if (endDate !== (project.end_date || null)) {
-    await run('UPDATE projects SET end_date = ?, end_alert_at = NULL WHERE id = ?', [endDate, project.id]);
+    await run('UPDATE projects SET end_date = ?, end_alert_at = NULL, next_reco_alert_at = NULL WHERE id = ?', [endDate, project.id]);
   }
   res.json(await get('SELECT id, end_date FROM projects WHERE id = ?', [project.id]));
 });

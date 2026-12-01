@@ -1,11 +1,15 @@
-const { all, run } = require('./db');
+const { all, get, run } = require('./db');
 const { addNotification, pushTo } = require('./notify');
+const { recommendJobsForProfile } = require('./recommend');
+const { blockedIdSet } = require('./blocks');
 
 // 개선-009: 진행 중인 프로젝트가 끝나기 2주 전에 기업에게 '기간 연장·후속 인력'을 미리 준비하라고 한 번 알려 줍니다.
 // 프로젝트 기간(period)은 공고의 자유 입력이라, 계약 체결 때 읽을 수 있는 형식이면 종료 예정일을 자동으로 채우고
 // (예: "6개월", "12주", "2026.12 ~ 2027.05"), 못 읽으면 비워 두고 기업이 프로젝트 관리 화면에서 직접 정합니다.
 
 const ALERT_DAYS = 14;
+const NEXT_RECO_DAYS = 30; // 개선-010: 프리랜서에게 다음 프로젝트를 추천하는 시점(종료 30일 전)
+const NEXT_RECO_LIMIT = 3;
 
 // 한국 시간 기준 오늘 날짜(YYYY-MM-DD). 서버(Render)는 UTC라 9시간을 더해 날짜를 맞춥니다.
 function todayKst() {
@@ -87,4 +91,72 @@ async function checkProjectEndAlerts() {
   return rows.length;
 }
 
-module.exports = { estimateEndDate, checkProjectEndAlerts, isValidYmd, todayKst, ALERT_DAYS };
+function addDaysYmd(v, n) {
+  return ymd(new Date(new Date(v + 'T00:00:00Z').getTime() + n * 86400000));
+}
+
+function endWhen(endDate, today) {
+  const days = Math.round((new Date(endDate + 'T00:00:00Z') - new Date(today + 'T00:00:00Z')) / 86400000);
+  const [, mm, dd] = endDate.split('-').map(Number);
+  return days === 0 ? '오늘' : `${mm}/${dd}(D-${days})`;
+}
+
+// 개선-010: 종료 예정일이 오늘~30일 뒤인 진행 중 프로젝트의 프리랜서에게, 끝난 다음 날부터 투입할 수 있는
+// 맞춤 공고를 한 번 추천합니다(next_reco_alert_at 기록, 기업이 종료 예정일을 바꾸면 다시 보낼 수 있게 비움).
+// - 추천 점수는 기존 규칙(src/recommend.js) 그대로이고, 투입 시기만 '종료 다음 날'(프로필 투입 가능일이 더 늦으면 그 날) 기준으로 봅니다.
+//   프로필의 투입 가능일은 바꾸지 않습니다.
+// - 새 공고 알림을 끈 프리랜서(job_alerts = 0)에게는 보내지 않고, 차단 관계 기업의 공고는 빼고, 이미 지원한 공고도 뺍니다.
+// - 맞는 공고가 없으면 투입 가능일을 적어 두면 새 공고 알림을 받을 수 있다고 안내합니다.
+async function checkNextProjectRecoAlerts() {
+  const today = todayKst();
+  const until = addDaysYmd(today, NEXT_RECO_DAYS);
+  const rows = await all(
+    `SELECT id, freelancer_id, title, end_date FROM projects
+     WHERE status = '진행중' AND stage = 2 AND next_reco_alert_at IS NULL
+       AND end_date IS NOT NULL AND end_date >= ? AND end_date <= ?`,
+    [today, until]
+  );
+  let sent = 0;
+  for (const p of rows) {
+    await run('UPDATE projects SET next_reco_alert_at = ? WHERE id = ?', [new Date().toISOString().slice(0, 19).replace('T', ' '), p.id]);
+    const prof = await get('SELECT * FROM freelancer_profiles WHERE user_id = ?', [p.freelancer_id]);
+    if (!prof || Number(prof.job_alerts ?? 1) === 0) continue;
+
+    const nextStart = addDaysYmd(p.end_date, 1);
+    const ownAvail = /^\d{4}-\d{2}-\d{2}$/.test(String(prof.available_from || '')) ? prof.available_from : '';
+    const availFrom = ownAvail && ownAvail > nextStart ? ownAvail : nextStart;
+    let jobs = [];
+    try {
+      const profile = {
+        ...prof,
+        available_from: availFrom,
+        stack: JSON.parse(prof.stack_json || '[]'),
+        certs: JSON.parse(prof.certs_json || '[]'),
+      };
+      jobs = await recommendJobsForProfile(profile, NEXT_RECO_LIMIT, await blockedIdSet(p.freelancer_id));
+    } catch (e) {
+      jobs = [];
+    }
+
+    const [, am, ad] = availFrom.split('-').map(Number);
+    const head = `"${p.title}" 프로젝트가 ${endWhen(p.end_date, today)} 끝날 예정이에요.`;
+    let title, body, link;
+    if (jobs.length > 0) {
+      const top = jobs[0];
+      const more = jobs.length > 1 ? ` 외 ${jobs.length - 1}건` : '';
+      title = '다음 프로젝트를 미리 찾아보세요';
+      body = `${head} ${am}/${ad}부터 투입할 수 있는 맞춤 공고: ${top.title}(${top.org})${more}.`;
+      link = jobs.length === 1 ? `jobDetail:${top.id}` : 'home';
+    } else {
+      title = '다음 프로젝트 준비하기';
+      body = `${head} 프로필 투입 가능일을 ${am}/${ad}로 적어 두면 맞는 새 공고가 올라올 때 바로 알려 드려요.`;
+      link = 'profileEdit';
+    }
+    await addNotification(p.freelancer_id, { tag: '다음 프로젝트', title, body, link });
+    pushTo(p.freelancer_id, { kind: 'job', title: `🔎 ${title}`, body: body.slice(0, 100), tag: `next-reco-${p.id}`, link });
+    sent += 1;
+  }
+  return sent;
+}
+
+module.exports = { estimateEndDate, checkProjectEndAlerts, checkNextProjectRecoAlerts, isValidYmd, todayKst, ALERT_DAYS, NEXT_RECO_DAYS };
