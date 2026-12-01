@@ -8,6 +8,7 @@ const { signedFileUrl } = require('../fileAccess');
 const { EXT_LABEL, extOf, createDocUpload, isValidDocument, fixFilenameEncoding } = require('../docUpload');
 const { criteriaFor, REVEAL_DAYS } = require('../reviewCriteria');
 const { revealCutoff } = require('../ratings');
+const { estimateEndDate, isValidYmd, todayKst } = require('../projectEndAlerts');
 
 const upload = createDocUpload();
 
@@ -256,13 +257,33 @@ router.post('/:id/agree', requireAuth, async (req, res) => {
   const counterpartId = isCompany ? project.freelancer_id : project.company_id;
   if (updated.company_agreed && updated.freelancer_agreed) {
     // 양측 동의 완료 → 프로젝트 진행 단계로 (체결 시각 기록)
-    await run('UPDATE projects SET stage = 2, contracted_at = ? WHERE id = ?', [nowStr(), project.id]);
+    const signedAt = nowStr();
+    // 기간 문구를 읽을 수 있으면 종료 예정일을 자동으로 채웁니다(기업이 프로젝트 관리에서 바꿀 수 있음, 개선-009).
+    const endDate = updated.end_date || estimateEndDate(updated.period, todayKst()); // 시작일은 한국 날짜 기준
+    await run('UPDATE projects SET stage = 2, contracted_at = ?, end_date = ? WHERE id = ?', [signedAt, endDate, project.id]);
     await notify(counterpartId, '계약', '계약이 체결됐어요', `"${project.title}" 프로젝트가 시작됩니다.`);
     await notify(req.user.id, '계약', '계약이 체결됐어요', `"${project.title}" 프로젝트가 시작됩니다.`);
   } else {
     await notify(counterpartId, '계약', '계약 동의 요청', `"${project.title}" 계약 조건에 상대방이 동의했어요. 확인해주세요.`);
   }
   res.json(await get('SELECT * FROM projects WHERE id = ?', [project.id]));
+});
+
+// 종료 예정일 정하기·바꾸기(개선-009) — 기업만, 진행 중인 프로젝트에서만.
+// 종료 14일 전에 기업에게 '기간 연장·후속 인력' 알림을 한 번 보내며, 날짜를 바꾸면 새 날짜 기준으로 다시 알립니다.
+// 빈 값이면 종료 예정일을 지웁니다(알림 없음).
+router.post('/:id/end-date', requireAuth, async (req, res) => {
+  const project = await loadMyProject(req, res);
+  if (!project) return;
+  if (req.user.id !== project.company_id) return res.status(403).json({ error: '종료 예정일은 기업만 정할 수 있어요.' });
+  if (project.status !== '진행중') return res.status(400).json({ error: '진행 중인 프로젝트만 종료 예정일을 바꿀 수 있어요.' });
+  const raw = String((req.body || {}).endDate ?? '').trim();
+  if (raw && !isValidYmd(raw)) return res.status(400).json({ error: '날짜를 다시 확인해주세요.' });
+  const endDate = raw || null;
+  if (endDate !== (project.end_date || null)) {
+    await run('UPDATE projects SET end_date = ?, end_alert_at = NULL WHERE id = ?', [endDate, project.id]);
+  }
+  res.json(await get('SELECT id, end_date FROM projects WHERE id = ?', [project.id]));
 });
 
 // 계약 체결 후 이용 경험 설문(기업·프리랜서 각 1회): 이전에 쓰던 방식과 걸리던 기간, 재이용 의향.
