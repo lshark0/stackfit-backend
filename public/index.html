@@ -6406,7 +6406,7 @@ async function setTechVerdict(key, verdict){
 
 /* ---------------- 관리자: 공고 대리 등록 ---------------- */
 // 초기에 공고를 먼저 채우기 위해, 기업 담당자 동의를 받아 관리자가 공고를 대신 올립니다.
-let proxySearch = '', proxyResults = null, proxyConsent = false;
+let proxySearch = '', proxyResults = null, proxyConsent = false, proxyEditId = null;
 async function screenAdminProxyJobs(){
   if(!state.isAdmin){ go('mypage'); return ''; }
   const [d, acc] = await Promise.all([apiFetch('/admin/proxy/jobs'), apiFetch('/admin/proxy/accounts').catch(()=>({accounts:[]}))]);
@@ -6454,7 +6454,7 @@ async function screenAdminProxyJobs(){
       </div>`).join('') : `<div class="reco-empty">아직 대리 등록한 공고가 없어요.</div>`}
 
     <div class="section-label with-ic">${I.building}대신 만든 기업 계정 <b style="color:var(--ink); margin-left:4px;">${acc.accounts.length}곳</b></div>
-    ${acc.accounts.length ? acc.accounts.map(a=>`
+    ${acc.accounts.length ? acc.accounts.map(a=> a.claimPending && proxyEditId === a.id ? proxyAccountEditHtml(a) : `
       <div class="card">
         <div class="card-top"><div style="min-width:0;"><div class="card-title">${esc(a.name)}</div>
           <div class="card-org" style="word-break:break-all;">${esc([a.contactPerson, a.email].filter(Boolean).join(' · '))}</div>
@@ -6463,10 +6463,39 @@ async function screenAdminProxyJobs(){
         <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
           ${proxyConsent ? `<button class="btn btn-primary" style="width:auto; padding:7px 12px; font-size:12.5px;" onclick="startProxyPost(${a.id}, '${jsAttrStr(a.name)}', ${a.bizVerified ? 'true' : 'false'})">공고 등록</button>` : ''}
           ${a.claimPending ? `<button class="btn btn-outline" style="width:auto; padding:7px 12px; font-size:12.5px;" onclick="copyClaimLink(${a.id})">계정 연결 링크 복사</button>` : ''}
+          ${a.claimPending ? `<button class="btn btn-outline" style="width:auto; padding:7px 12px; font-size:12.5px;" onclick="proxyEditId=${a.id}; render();">정보 수정</button>` : ''}
           ${a.deletable ? `<button class="btn btn-outline" style="width:auto; padding:7px 12px; font-size:12.5px; color:var(--danger);" onclick="deleteProxyAccount(${a.id}, '${jsAttrStr(a.name)}')">계정 삭제</button>` : ''}
         </div>
       </div>`).join('') : `<div class="reco-empty">대신 만든 기업 계정이 없어요.</div>`}
   </div>`;
+}
+// 대신 만든 기업 계정 정보 수정(담당자가 넘겨받기 전에만). 이메일을 바꾸면 이전 계정 연결 링크는 쓸 수 없어요.
+function proxyAccountEditHtml(a){
+  const f = (key, label, val, extra='') => `<div class="form-field"><label class="form-label">${label}</label><input id="pxe-${key}" class="form-input" value="${esc(val||'')}" ${extra}></div>`;
+  return `<div class="card">
+    <div class="card-title" style="margin-bottom:8px;">기업 정보 수정</div>
+    ${f('name', '회사명', a.name === '회사명 미입력' ? '' : a.name, 'maxlength="60"')}
+    ${f('person', '담당자 이름', a.contactPerson, 'maxlength="60"')}
+    ${f('email', '담당자 이메일 <span style="font-weight:400; color:var(--slate-light);">(로그인 아이디가 돼요)</span>', a.email, 'type="email"')}
+    ${f('phone', '담당자 휴대폰 <span style="font-weight:400; color:var(--slate-light);">(선택)</span>', a.phone, 'placeholder="010-1234-5678"')}
+    <div class="page-sub" style="margin-bottom:10px;">이메일을 바꾸면 전에 보낸 계정 연결 링크는 쓸 수 없고, 새 링크가 복사돼요.</div>
+    <div style="display:flex; gap:8px;">
+      <button class="btn btn-primary" style="flex:1;" onclick="saveProxyAccount(${a.id})">저장</button>
+      <button class="btn btn-outline" style="flex:1;" onclick="proxyEditId=null; render();">취소</button>
+    </div>
+  </div>`;
+}
+async function saveProxyAccount(id){
+  const v = (k) => (document.getElementById('pxe-' + k)?.value || '').trim();
+  try{
+    const r = await apiFetch('/admin/proxy/accounts/' + id, {method:'PATCH', body:{
+      name: v('name'), contactPerson: v('person'), email: v('email'), phone: v('phone'),
+    }});
+    proxyEditId = null;
+    if(r.emailChanged && r.claimLink) await copyText(r.claimLink, '저장했어요. 새 이메일용 계정 연결 링크를 복사했어요(이전 링크는 쓸 수 없어요)');
+    else toast('기업 정보를 저장했어요');
+    render();
+  }catch(e){ toast(e.message); }
 }
 async function deleteProxyAccount(id, name){
   if(!confirm(`${name} 기업 계정을 삭제할까요? 담당자가 아직 넘겨받지 않았고 공고도 없는 계정이에요. 되돌릴 수 없어요.`)) return;

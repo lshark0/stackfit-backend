@@ -120,7 +120,7 @@ router.post('/jobs', async (req, res) => {
 // 관리자가 대신 만든 기업 계정 목록 — 공고가 없거나 삭제된 기업도 보이게 합니다(가입 경로 'proxy').
 router.get('/accounts', async (req, res) => {
   const rows = await all(
-    `SELECT u.id, u.email, u.claim_pending, u.created_at, c.name, c.contact_person, c.biz_verified_at,
+    `SELECT u.id, u.email, u.claim_pending, u.created_at, c.name, c.contact_person, c.phone, c.biz_verified_at,
        (SELECT COUNT(*) FROM jobs j WHERE j.company_id = u.id) AS jobs
      FROM users u LEFT JOIN companies c ON c.user_id = u.id
      WHERE u.role = 'company' AND (u.signup_source = 'proxy' OR u.proxy_created_by IS NOT NULL)
@@ -128,11 +128,47 @@ router.get('/accounts', async (req, res) => {
   );
   res.json({
     accounts: rows.map((r) => ({
-      id: r.id, name: r.name || '회사명 미입력', contactPerson: r.contact_person || '', email: r.email,
+      id: r.id, name: r.name || '회사명 미입력', contactPerson: r.contact_person || '', email: r.email, phone: r.phone || '',
       createdAt: r.created_at, claimPending: Number(r.claim_pending) === 1, jobs: Number(r.jobs) || 0, bizVerified: !!r.biz_verified_at,
       // 담당자가 아직 넘겨받지 않았고 공고도 없는 계정만 정리(삭제)할 수 있습니다.
       deletable: Number(r.claim_pending) === 1 && Number(r.jobs) === 0,
     })),
+  });
+});
+
+// 대신 만든 기업 계정 정보 수정(회사명·담당자·이메일·휴대폰) — 담당자가 넘겨받기 전에만.
+// 넘겨받은 뒤에는 기업이 직접 관리합니다. 이메일을 바꾸면 이전 계정 연결 링크는 쓸 수 없게 하고 새 링크를 돌려줍니다
+// (잘못된 주소로 링크가 나갔을 수 있으므로).
+router.patch('/accounts/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  const u = await get(
+    `SELECT u.id, u.email, u.claim_pending FROM users u
+     WHERE u.id = ? AND u.role = 'company' AND (u.signup_source = 'proxy' OR u.proxy_created_by IS NOT NULL)`,
+    [id]
+  );
+  if (!u) return res.status(404).json({ error: '관리자가 대신 만든 기업 계정이 아니에요.' });
+  if (Number(u.claim_pending) !== 1) return res.status(400).json({ error: '담당자가 이미 넘겨받은 계정은 기업이 직접 수정해요.' });
+  const b = req.body || {};
+  const name = clip(b.name, 60);
+  const contactPerson = clip(b.contactPerson, 60);
+  const email = normalizeEmail(b.email);
+  const phone = b.phone ? normalizeMobile(b.phone) : '';
+  if (!name) return res.status(400).json({ error: '회사명을 적어주세요.' });
+  if (!contactPerson) return res.status(400).json({ error: '담당자 이름을 적어주세요.' });
+  if (!email) return res.status(400).json({ error: '담당자 이메일을 정확히 적어주세요. 계정 연결과 로그인에 쓰여요.' });
+  if (b.phone && !phone) return res.status(400).json({ error: '담당자 휴대폰 번호를 정확히 적어주세요.' });
+  const emailChanged = email !== String(u.email || '').toLowerCase();
+  if (emailChanged && (await get('SELECT id FROM users WHERE email = ? AND id <> ?', [email, id]))) {
+    return res.status(409).json({ error: '이미 가입된 이메일이에요. 다른 이메일을 적어주세요.' });
+  }
+  if (emailChanged) await run('UPDATE users SET email = ? WHERE id = ? AND claim_pending = 1', [email, id]);
+  const c = await get('SELECT user_id FROM companies WHERE user_id = ?', [id]);
+  if (c) await run('UPDATE companies SET name = ?, contact_person = ?, phone = ?, email = ? WHERE user_id = ?', [name, contactPerson, phone || '', email, id]);
+  else await run('INSERT INTO companies (user_id, name, contact_person, phone, email) VALUES (?,?,?,?,?)', [id, name, contactPerson, phone || '', email]);
+  res.json({
+    account: { id, name, contactPerson, email, phone: phone || '' },
+    emailChanged,
+    claimLink: emailChanged ? await newClaimLink(req, id) : undefined,
   });
 });
 
