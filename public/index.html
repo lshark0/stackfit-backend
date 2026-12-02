@@ -3003,8 +3003,8 @@ async function runProjectAction(key, url, successMsg){
   finally{ busyActions.delete(key); }
 }
 
-// 종료 예정일(개선-009): 계약 체결 후 진행 중인 프로젝트에 표시합니다. 기업은 날짜를 정하거나 바꿀 수 있고,
-// 종료 14일 전에 '기간 연장·후속 인력' 알림을 받습니다. 기간 문구를 읽을 수 있으면 계약 때 자동으로 채워져 있어요.
+// 종료 예정일(개선-009): 계약 체결 후 진행 중인 프로젝트에 표시합니다. 기업·프리랜서 모두 날짜를 정하거나 바꿀 수 있고
+// (바꾸면 상대방에게 알림), 기업은 종료 14일 전에 '기간 연장·후속 인력' 알림을 받습니다. 기간 문구를 읽을 수 있으면 계약 때 자동으로 채워져 있어요.
 function projectEndDateHtml(p, isCompany){
   if(p.status !== '진행중' || p.stage < 2) return '';
   const today = kstToday();
@@ -3016,12 +3016,14 @@ function projectEndDateHtml(p, isCompany){
     const soon = days >= 0 && days <= 14;
     label = `<b>${dt.getMonth()+1}/${dt.getDate()}(${'일월화수목금토'[dt.getDay()]})</b> <span class="tag ${soon?'on':''}" style="border-radius:999px; font-size:11px; padding:2px 8px;">${dd}</span>`;
   }
-  const editor = isCompany && p.stage === 2
+  const editor = p.stage === 2
     ? `<label class="btn btn-ghost" style="width:auto; padding:6px 10px; font-size:12px; margin-left:auto; position:relative;">${p.end_date ? '바꾸기' : '정하기'}
          <input type="date" value="${esc(p.end_date||'')}" min="${today}" aria-label="종료 예정일" style="position:absolute; inset:0; opacity:0; width:100%; cursor:pointer;" onchange="setProjectEndDate(${p.id}, this.value)">
        </label>` : '';
-  const hint = isCompany && p.stage === 2
-    ? `<div class="page-sub" style="margin-top:4px;">${p.end_date ? '종료 2주 전에 기간 연장·후속 인력 준비 알림을 보내 드려요.' : '종료 예정일을 정하면 2주 전에 기간 연장·후속 인력 준비 알림을 보내 드려요.'}</div>` : '';
+  const hint = p.stage !== 2 ? ''
+    : isCompany
+      ? `<div class="page-sub" style="margin-top:4px;">${p.end_date ? '종료 2주 전에 기간 연장·후속 인력 준비 알림을 보내 드려요.' : '종료 예정일을 정하면 2주 전에 기간 연장·후속 인력 준비 알림을 보내 드려요.'}</div>`
+      : `<div class="page-sub" style="margin-top:4px;">날짜를 바꾸면 기업에도 알림이 가요.</div>`;
   return `<div style="margin-top:8px;">
     <div class="icon-meta" style="display:flex; align-items:center; gap:6px;"><span class="im">${I.calendar}종료 예정 ${label}</span>${editor}</div>${hint}
   </div>`;

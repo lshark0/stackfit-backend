@@ -269,19 +269,26 @@ router.post('/:id/agree', requireAuth, async (req, res) => {
   res.json(await get('SELECT * FROM projects WHERE id = ?', [project.id]));
 });
 
-// 종료 예정일 정하기·바꾸기(개선-009) — 기업만, 진행 중인 프로젝트에서만.
+// 종료 예정일 정하기·바꾸기(개선-009) — 기업·프리랜서 모두, 계약 체결 후 진행 중인 프로젝트에서만.
 // 종료 14일 전에 기업에게 '기간 연장·후속 인력' 알림을 한 번 보내며, 날짜를 바꾸면 새 날짜 기준으로 다시 알립니다.
-// 빈 값이면 종료 예정일을 지웁니다(알림 없음).
+// 한쪽이 날짜를 바꾸면 상대방에게 알림을 보냅니다. 빈 값이면 종료 예정일을 지웁니다.
 router.post('/:id/end-date', requireAuth, async (req, res) => {
   const project = await loadMyProject(req, res);
   if (!project) return;
-  if (req.user.id !== project.company_id) return res.status(403).json({ error: '종료 예정일은 기업만 정할 수 있어요.' });
-  if (project.status !== '진행중') return res.status(400).json({ error: '진행 중인 프로젝트만 종료 예정일을 바꿀 수 있어요.' });
+  if (project.status !== '진행중' || project.stage !== 2) return res.status(400).json({ error: '계약 체결 후 진행 중인 프로젝트만 종료 예정일을 바꿀 수 있어요.' });
   const raw = String((req.body || {}).endDate ?? '').trim();
   if (raw && !isValidYmd(raw)) return res.status(400).json({ error: '날짜를 다시 확인해주세요.' });
   const endDate = raw || null;
   if (endDate !== (project.end_date || null)) {
     await run('UPDATE projects SET end_date = ?, end_alert_at = NULL WHERE id = ?', [endDate, project.id]);
+    const isCompany = req.user.id === project.company_id;
+    const counterpartId = isCompany ? project.freelancer_id : project.company_id;
+    const who = isCompany ? '기업이' : '프리랜서가';
+    const [, m, d] = (endDate || '').split('-').map(Number);
+    const body = endDate
+      ? `"${project.title}" 종료 예정일을 ${who} ${m}월 ${d}일로 ${project.end_date ? '바꿨어요' : '정했어요'}.`
+      : `"${project.title}" 종료 예정일을 ${who} 지웠어요.`;
+    if (counterpartId) await notify(counterpartId, '종료일', '종료 예정일이 바뀌었어요', body);
   }
   res.json(await get('SELECT id, end_date FROM projects WHERE id = ?', [project.id]));
 });
