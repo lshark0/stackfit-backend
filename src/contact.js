@@ -57,10 +57,15 @@ function publicTalent(t) {
   if (!t) return t;
   // eslint-disable-next-line no-unused-vars
   // resume_filename(저장 파일명)도 내보내지 않습니다 — 경력기술서 링크는 열람 자격을 확인한 곳에서만 resume_url로 발급
-  const { phone, email, resume_data, resume_filename, share_phone, share_email, birth_date, gender, ...rest } = t;
+  const { phone, email, resume_data, resume_filename, share_phone, share_email, birth_date, gender, seeking_remind_at, ...rest } = t;
   const accepting = Number(t.accept_proposals ?? 1) === 1;
+  // '지금 프로젝트 찾는 중'(개선-021): 기한이 오늘(KST) 이후일 때만 켜진 것으로 봅니다.
+  const today = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const seeking = !!(t.seeking_until && String(t.seeking_until) >= today);
   return {
     ...rest,
+    seeking_until: seeking ? t.seeking_until : null,
+    seeking: seeking ? 1 : 0,
     accept_proposals: accepting ? 1 : 0,
     contact_phone: null,
     contact_email: null,

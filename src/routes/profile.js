@@ -14,6 +14,7 @@ const { grantReferralRewardLater } = require('../referralReward');
 const { verifyBusiness, saveBusiness, businessInfo } = require('../bizCheck');
 const { normalizeDate, normalizeRegions, parseRegions, PREF_WORK_TYPES } = require('../workConditions');
 
+const { setSeeking } = require('../seeking');
 const router = express.Router();
 wrapAllRoutes(router);
 
@@ -172,6 +173,14 @@ router.put('/proposal-settings', requireAuth, requireRole('freelancer'), async (
     [next.accept_proposals, next.share_phone, next.share_email, next.job_alerts, next.ai_reason, req.user.id]
   );
   res.json(next);
+});
+
+// [프리랜서] '지금 프로젝트 찾는 중' 켜기·연장·끄기(개선-021) — 켜면 오늘부터 30일 유지
+router.put('/seeking', requireAuth, requireRole('freelancer'), async (req, res) => {
+  const prof = await get('SELECT user_id FROM freelancer_profiles WHERE user_id = ?', [req.user.id]);
+  if (!prof) return res.status(400).json({ error: '프로필을 먼저 작성해주세요.' });
+  const until = await setSeeking(req.user.id, !!(req.body || {}).on);
+  res.json({ seeking: until ? 1 : 0, seeking_until: until });
 });
 
 // [기업] 사업자등록 확인 — 공고를 등록하려면 먼저 확인해야 합니다(직업안정법상 구인자 사업자등록 확인).

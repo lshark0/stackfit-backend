@@ -54,7 +54,7 @@ function recoFields(scoreJob, t, stack, rating) {
 }
 
 router.get('/', requireAuth, requireRole('company'), async (req, res) => {
-  const { q, category, jobId, grade, duty } = req.query;
+  const { q, category, jobId, grade, duty, seeking } = req.query;
   const rows = await all('SELECT * FROM freelancer_profiles');
   const blocked = await blockedIdSet(req.user.id); // 차단 관계인 인재는 검색에서 뺌(개선-018)
   let talents = rows.filter(t => !blocked.has(Number(t.user_id))).map(t => ({ ...t, stack: JSON.parse(t.stack_json) }));
@@ -78,6 +78,11 @@ router.get('/', requireAuth, requireRole('company'), async (req, res) => {
   if (duty && duty !== '전체') {
     const needle = String(duty).toLowerCase();
     talents = talents.filter(t => String(t.role_title || '').toLowerCase().includes(needle));
+  }
+
+  // '지금 프로젝트 찾는 중'만 보기(개선-021)
+  if (seeking === '1') {
+    talents = talents.filter(t => publicTalent(t).seeking === 1);
   }
 
   const { matchJob, matchJobs, jobStack, scoreJob } = await resolveMatchJob(req.user.id, jobId);
