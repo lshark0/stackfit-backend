@@ -280,7 +280,7 @@ router.post('/:id/end-date', requireAuth, async (req, res) => {
   if (raw && !isValidYmd(raw)) return res.status(400).json({ error: '날짜를 다시 확인해주세요.' });
   const endDate = raw || null;
   if (endDate !== (project.end_date || null)) {
-    await run('UPDATE projects SET end_date = ?, end_alert_at = NULL WHERE id = ?', [endDate, project.id]);
+    await run('UPDATE projects SET end_date = ?, end_alert_at = NULL, next_reco_alert_at = NULL WHERE id = ?', [endDate, project.id]);
     const isCompany = req.user.id === project.company_id;
     const counterpartId = isCompany ? project.freelancer_id : project.company_id;
     const who = isCompany ? '기업이' : '프리랜서가';
