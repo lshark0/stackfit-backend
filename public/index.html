@@ -479,6 +479,7 @@
   .sbadge.verified{background:var(--cyan-soft); color:#0E7A6E;}
   .sbadge.kfdone{background:var(--green-soft); color:var(--green-deep);}
   .sbadge.seeking{background:var(--blue-soft); color:var(--blue-deep);}
+  .sbadge.newapp{background:#FBE2DD; color:var(--danger);}
   .kf-card{border-left:3px solid var(--green-deep);}
   .sbadge.pending{background:#FDF0D9; color:var(--amber-deep);}
   .sbadge.pass{background:var(--green-soft); color:var(--green-deep);}
@@ -5195,12 +5196,23 @@ async function screenMyApplications(){
           <span class="im">${I.wallet}<b>${esc(a.rate)}</b></span>
           <span class="im">${I.calendar}${(parseServerTime(a.created_at)||new Date()).toLocaleDateString('ko-KR',{year:'numeric',month:'long',day:'numeric'})} 지원</span>
         </div>
+        ${appViewedLine(a)}
         ${a.status==='accepted' ? `<div class="page-sub" style="margin-top:8px;">${acceptedProjectHint(a.projectState)}</div>` : ''}
         <button class="btn btn-outline qchat-open" style="margin-top:10px; display:flex; align-items:center; justify-content:center; gap:6px;" onclick="event.stopPropagation(); openCompanyChat(${a.company_id}, ${a.id}, '${jsAttrStr(a.org||'')}', '${jsAttrStr(a.title||'')}')">${I.chat}기업과 채팅하기</button>
       </div>`).join('') || emptyArt(ART.noJobs, '아직 지원한 공고가 없어요', '마음에 드는 공고에 지원해보세요.')}
   </div>${tabbar('home')}`;
 }
 
+// 내 지원 현황: 기업이 지원서를 확인했는지(개선-022). 검토중인 지원서에만 보여 줍니다.
+function appViewedLine(a){
+  if(a.status!=='submitted') return '';
+  const d = parseServerTime(a.company_viewed_at);
+  if(d){
+    const md = `${d.getMonth()+1}/${d.getDate()}`;
+    return `<div class="app-viewed" style="margin-top:8px; font-size:12px; color:var(--blue-deep); font-weight:600;">👀 기업이 지원서를 확인했어요 · ${md}</div>`;
+  }
+  return `<div class="app-viewed" style="margin-top:8px; font-size:12px; color:var(--slate);">기업이 아직 지원서를 확인하지 않았어요</div>`;
+}
 // 지원자가 지원할 때 함께 보낸 전할 말·투입 가능일(개선-020). 둘 다 없으면 아무것도 그리지 않습니다.
 function applyNoteBox(a){
   const note = a.apply_note ? String(a.apply_note) : '';
@@ -5242,7 +5254,7 @@ async function screenAllApplicants(){
             <div style="display:flex; gap:12px; align-items:center; min-width:0;">
               ${autoAvatar(a.name)}
               <div style="min-width:0;">
-                <div class="card-title">${esc(a.name)} ${gradeBadge(a.grade)}</div>
+                <div class="card-title">${esc(a.name)} ${gradeBadge(a.grade)} ${a.isNew?`<span class="sbadge newapp" title="이번에 처음 확인한 지원서예요">NEW</span>`:''}</div>
                 <div style="margin-top:5px; display:flex; flex-wrap:wrap; gap:5px; align-items:center;">${dutyBadge(a.role_title)}</div>
               </div>
             </div>
@@ -5275,7 +5287,7 @@ async function screenApplicants(){
           <div style="display:flex; gap:12px; align-items:center; min-width:0;">
             ${autoAvatar(a.name)}
             <div style="min-width:0;">
-              <div class="card-title">${esc(a.name)} ${gradeBadge(a.grade)}</div>
+              <div class="card-title">${esc(a.name)} ${gradeBadge(a.grade)} ${a.isNew?`<span class="sbadge newapp" title="이번에 처음 확인한 지원서예요">NEW</span>`:''}</div>
               <div style="margin-top:5px; display:flex; flex-wrap:wrap; gap:5px; align-items:center;">
                 ${dutyBadge(a.role_title)}
                 ${a.verified?`<span class="sbadge verified" title="관리자가 경력 증빙 서류를 확인했어요">${I.verified}경력 검증</span>`:''}
