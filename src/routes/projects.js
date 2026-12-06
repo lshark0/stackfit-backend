@@ -12,6 +12,7 @@ const { estimateEndDate, isValidYmd, todayKst } = require('../projectEndAlerts')
 
 const upload = createDocUpload();
 
+const { stopSeekingOnContract } = require('../seeking');
 const router = express.Router();
 wrapAllRoutes(router);
 
@@ -261,6 +262,7 @@ router.post('/:id/agree', requireAuth, async (req, res) => {
     // 기간 문구를 읽을 수 있으면 종료 예정일을 자동으로 채웁니다(기업이 프로젝트 관리에서 바꿀 수 있음, 개선-009).
     const endDate = updated.end_date || estimateEndDate(updated.period, todayKst()); // 시작일은 한국 날짜 기준
     await run('UPDATE projects SET stage = 2, contracted_at = ?, end_date = ? WHERE id = ?', [signedAt, endDate, project.id]);
+    await stopSeekingOnContract(project.freelancer_id); // 계약 체결되면 '찾는 중' 표시 자동 끄기(개선-021)
     await notify(counterpartId, '계약', '계약이 체결됐어요', `"${project.title}" 프로젝트가 시작됩니다.`);
     await notify(req.user.id, '계약', '계약이 체결됐어요', `"${project.title}" 프로젝트가 시작됩니다.`);
   } else {

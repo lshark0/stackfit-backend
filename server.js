@@ -5,6 +5,7 @@ const rateLimit = require('express-rate-limit');
 const { initDb, get, USE_POSTGRES } = require('./src/db');
 const { checkDeadlineAlerts, closeExpiredJobs } = require('./src/deadlineAlerts');
 const { checkProjectEndAlerts, checkNextProjectRecoAlerts } = require('./src/projectEndAlerts');
+const { checkSeekingExpiryReminders } = require('./src/seeking');
 const { sendInterviewReminders } = require('./src/interviews');
 const { resumePendingReviews } = require('./src/careerReview');
 const { seedNotices } = require('./src/seedNotices');
@@ -434,6 +435,7 @@ async function main() {
     checkDeadlineAlerts().catch((e) => console.warn('[김프리] 마감임박 알림 확인 실패:', e.message));
     checkProjectEndAlerts().catch((e) => console.warn('[김프리] 프로젝트 종료 예정 알림 확인 실패:', e.message)); // 개선-009
     checkNextProjectRecoAlerts().catch((e) => console.warn('[김프리] 다음 프로젝트 추천 알림 확인 실패:', e.message)); // 개선-010
+    checkSeekingExpiryReminders().catch((e) => console.warn("[김프리] '찾는 중' 만료 안내 확인 실패:", e.message)); // 개선-021
   };
   runScheduledChecks();
   setInterval(runScheduledChecks, 6 * 60 * 60 * 1000);

@@ -478,6 +478,7 @@
   .sbadge.proposed{background:var(--purple-soft); color:var(--purple-deep);}
   .sbadge.verified{background:var(--cyan-soft); color:#0E7A6E;}
   .sbadge.kfdone{background:var(--green-soft); color:var(--green-deep);}
+  .sbadge.seeking{background:var(--blue-soft); color:var(--blue-deep);}
   .kf-card{border-left:3px solid var(--green-deep);}
   .sbadge.pending{background:#FDF0D9; color:var(--amber-deep);}
   .sbadge.pass{background:var(--green-soft); color:var(--green-deep);}
@@ -1390,6 +1391,12 @@ async function showMatchReason(btn, jobId, talentId){
   }
 }
 // 김프리에서 계약하고 기업이 완료를 확인한 프로젝트 수 배지(프리랜서가 직접 적는 수행 프로젝트와 구분)
+// '지금 프로젝트 찾는 중' 배지(개선-021) — 프리랜서가 켜 둔 동안(최대 30일)만 보입니다.
+function seekingBadge(t){
+  if(!t || !t.seeking) return '';
+  const u = t.seeking_until ? String(t.seeking_until).split('-').map(Number) : null;
+  return `<span class="sbadge seeking" title="프리랜서가 지금 새 프로젝트를 찾고 있어요${u?` (${u[1]}/${u[2]}까지 표시)`:''}">${I.search.replace('width="16" height="16"', 'width="11" height="11"')}찾는 중</span>`;
+}
 function kimfreeDoneBadge(n){
   return n>0 ? `<span class="sbadge kfdone" title="김프리에서 계약하고 기업이 완료를 확인한 프로젝트">${I.badgeCheck}김프리 완료 ${n}건</span>` : '';
 }
@@ -1416,6 +1423,7 @@ function recoTalentCard(t, jobId){
           <div class="card-title">${esc(t.name)} ${gradeBadge(t.grade)}</div>
           <div style="margin-top:5px; display:flex; flex-wrap:wrap; gap:5px; align-items:center;">
             ${dutyBadge(t.role_title)}
+            ${seekingBadge(t)}
             ${kimfreeDoneBadge(t.kimfree_done)}
             ${t.accept_proposals===0?`<span class="sbadge fail">제안 받지 않음</span>`:''}
           </div>
@@ -1439,6 +1447,7 @@ function talentCard(t){
           <div class="card-title">${esc(t.name)} ${gradeBadge(t.grade)}</div>
           <div style="margin-top:5px; display:flex; flex-wrap:wrap; gap:5px; align-items:center;">
             ${dutyBadge(t.role_title)}
+            ${seekingBadge(t)}
             ${t.verified?`<span class="sbadge verified" title="관리자가 경력 증빙 서류를 확인했어요">${I.verified}경력 검증</span>`:''}
             ${kimfreeDoneBadge(t.kimfree_done)}
             ${t.proposed?`<span class="sbadge proposed">${I.sent}제안완료</span>`
@@ -3139,7 +3148,7 @@ function setJobCat(cat, el){
   refreshJobList();
 }
 
-let talentQuery="", talentCat="전체", talentGrade="전체", talentDuty="";
+let talentQuery="", talentCat="전체", talentGrade="전체", talentDuty="", talentSeekingOnly=false; // talentSeekingOnly: '찾는 중만'(개선-021)
 async function refreshTalentList(){
   const el = document.getElementById('talentList');
   if(!el) return;
@@ -3150,6 +3159,7 @@ async function refreshTalentList(){
     if(talentCat && talentCat!=='전체') qs.set('category', talentCat);
     if(talentGrade && talentGrade!=='전체') qs.set('grade', talentGrade);
     if(talentDuty) qs.set('duty', talentDuty);
+    if(talentSeekingOnly) qs.set('seeking', '1');
     if(talentMatchJobId) qs.set('jobId', talentMatchJobId);
     const data = await apiFetch('/talents?' + qs.toString());
     el.innerHTML = data.talents.length ? data.talents.map(talentCard).join('') : emptyHtml('조건에 맞는 인재가 없어요', I.talent);
@@ -4248,6 +4258,7 @@ async function screenTalent(){
   if(talentCat && talentCat!=='전체') qs.set('category', talentCat);
   if(talentGrade && talentGrade!=='전체') qs.set('grade', talentGrade);
   if(talentDuty) qs.set('duty', talentDuty);
+  if(talentSeekingOnly) qs.set('seeking', '1');
   if(talentMatchJobId) qs.set('jobId', talentMatchJobId);
   const [data, recentTalents] = await Promise.all([
     apiFetch('/talents?' + qs.toString()),
@@ -4268,6 +4279,7 @@ async function screenTalent(){
         ${duties.map(d=>`<option value="${d}" ${d===talentDuty?'selected':''}>${d===''?'업무 전체':d}</option>`).join('')}
       </select>
     </div>
+    <div class="chip-row" style="margin:-2px 0 10px;"><div class="chip ${talentSeekingOnly?'active':''}" onclick="talentSeekingOnly=!talentSeekingOnly; this.classList.toggle('active', talentSeekingOnly); refreshTalentList();">지금 프로젝트 찾는 중만</div></div>
     ${recentTalents.length ? `
     <div class="section-label">최근 본 인재</div>
     <div class="hrow">${recentTalents.map(miniTalentCard).join('')}</div>` : ''}
@@ -4291,6 +4303,7 @@ async function screenTalentDetail(){
         <h2 style="font-size:18px;">${esc(t.name)}</h2>
         <div style="margin-top:7px; display:flex; flex-wrap:wrap; gap:5px; align-items:center;">
           ${gradeBadge(t.grade)}
+          ${seekingBadge(t)}
           ${t.verified?`<span class="sbadge verified" title="관리자가 경력 증빙 서류를 확인했어요">${I.verified}경력 검증</span>`:''}
           ${kimfreeDoneBadge(t.kimfree_done)}
           ${t.proposed?`<span class="sbadge proposed">${I.sent}제안완료</span>`
@@ -4909,6 +4922,10 @@ async function screenProposalSettings(){
   const accepting = Number(p.accept_proposals ?? 1) === 1;
   const sharePhone = Number(p.share_phone) === 1;
   const shareEmail = Number(p.share_email) === 1;
+  // '지금 프로젝트 찾는 중'(개선-021): 기한이 오늘 이후면 켜진 상태
+  const todayStr = new Date(Date.now() + 9*3600*1000).toISOString().slice(0,10);
+  const seekingOn = !!(p.seeking_until && String(p.seeking_until) >= todayStr);
+  const sk = seekingOn ? String(p.seeking_until).split('-').map(Number) : null;
   const row = (title, sub, checked, onchange, disabled) => `
     <div class="list-item" style="cursor:default; ${disabled?'opacity:.5;':''}">
       <div class="li-l"><div><div class="li-tt">${title}</div>${sub?`<div class="page-sub" style="margin-top:2px;">${sub}</div>`:''}</div></div>
@@ -4920,6 +4937,13 @@ async function screenProposalSettings(){
     <div class="section-label with-ic">${I.sent}제안 받기 설정</div>
     ${row('제안 받기', '기업이 회원님에게 포지션을 제안할 수 있어요', accepting, "setProposalSetting('accept_proposals', this.checked, this)")}
     ${row('제안 받지 않기', '인재풀에 “제안 받지 않음”으로 표시되고, 새 제안이 오지 않아요', !accepting, "setProposalSetting('accept_proposals', !this.checked, this)")}
+
+    <div class="section-label with-ic" style="margin-top:18px;">${I.search}지금 프로젝트 찾는 중</div>
+    ${row('찾는 중 표시', seekingOn
+      ? `기업 인재풀·추천에 '찾는 중' 배지가 ${sk[1]}/${sk[2]}까지 보여요. 김프리에서 계약이 체결되면 자동으로 꺼져요.`
+      : '켜면 30일 동안 기업 인재풀·추천에 \'찾는 중\' 배지가 보이고, 기업이 \'찾는 중만\' 필터로 찾을 수 있어요. 추천 점수는 바뀌지 않아요.',
+      seekingOn, "setSeekingSetting(this.checked, this)")}
+    ${seekingOn ? `<div style="margin:6px 0 0; text-align:right;"><button class="btn btn-ghost" style="width:auto; padding:6px 12px; font-size:12px;" onclick="setSeekingSetting(true, this, true)">오늘부터 30일 연장</button></div>` : ''}
 
     <div class="section-label with-ic" style="margin-top:18px;">${I.bell || I.sent}새 공고 알림</div>
     ${row('내 기술에 맞는 새 공고 알림', '기술이 맞는 공고나 관심 기업의 공고가 올라오면 알려드려요 (하루 최대 5건)', Number(p.job_alerts ?? 1) === 1, "setProposalSetting('job_alerts', this.checked, this)")}
@@ -4942,6 +4966,17 @@ async function screenProposalSettings(){
     ${!accepting ? `<div class="page-sub" style="margin-top:10px;">제안 받기를 켜면 연락처 공개 여부를 선택할 수 있어요.</div>` : ''}
     <div style="height:20px;"></div>
   </div>${tabbar('mypage')}`;
+}
+async function setSeekingSetting(on, el, extend){
+  if(el) el.disabled = true;
+  try{
+    const r = await apiFetch('/profile/seeking', {method:'PUT', body:{ on: !!on }});
+    if(r.seeking_until){
+      const [, m, d] = r.seeking_until.split('-').map(Number);
+      toast(extend ? `찾는 중 표시를 ${m}/${d}까지 연장했어요` : `찾는 중 표시를 켰어요 (${m}/${d}까지)`);
+    } else toast('찾는 중 표시를 껐어요');
+  }catch(e){ toast(e.message); }
+  render();
 }
 async function setProposalSetting(key, value, el){
   if(el) el.disabled = true;

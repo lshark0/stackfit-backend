@@ -71,6 +71,9 @@ if (USE_POSTGRES) {
     await ensureColumnPg('projects', 'end_date', 'TEXT');
     await ensureColumnPg('projects', 'end_alert_at', 'TEXT');
     await ensureColumnPg('projects', 'next_reco_alert_at', 'TEXT');
+    // '지금 프로젝트 찾는 중' 표시 유지 기한(YYYY-MM-DD, 지나면 꺼진 것으로 봄)과 만료 전 연장 안내 보낸 시각(개선-021)
+    await ensureColumnPg('freelancer_profiles', 'seeking_until', 'TEXT');
+    await ensureColumnPg('freelancer_profiles', 'seeking_remind_at', 'TEXT');
     await ensureColumnPg('projects', 'completed_at', 'TEXT');
     await ensureColumnPg('projects', 'contract_filename', 'TEXT');
     await ensureColumnPg('projects', 'contract_original_name', 'TEXT');
@@ -243,6 +246,8 @@ if (USE_POSTGRES) {
     try { db.exec('ALTER TABLE projects ADD COLUMN end_date TEXT'); } catch (e) {} // 종료 예정일 YYYY-MM-DD(개선-009)
     try { db.exec('ALTER TABLE projects ADD COLUMN end_alert_at TEXT'); } catch (e) {} // 종료 2주 전 기업 알림 보낸 시각(개선-009)
     try { db.exec('ALTER TABLE projects ADD COLUMN next_reco_alert_at TEXT'); } catch (e) {} // 종료 30일 전 프리랜서 다음 프로젝트 추천 보낸 시각(개선-010)
+    try { db.exec('ALTER TABLE freelancer_profiles ADD COLUMN seeking_until TEXT'); } catch (e) {} // '지금 프로젝트 찾는 중' 유지 기한(개선-021)
+    try { db.exec('ALTER TABLE freelancer_profiles ADD COLUMN seeking_remind_at TEXT'); } catch (e) {} // 찾는 중 만료 전 연장 안내 보낸 시각(개선-021)
     try { db.exec('ALTER TABLE projects ADD COLUMN completed_at TEXT'); } catch (e) {}
     try { db.exec('ALTER TABLE projects ADD COLUMN contract_filename TEXT'); } catch (e) {}
     try { db.exec('ALTER TABLE projects ADD COLUMN contract_original_name TEXT'); } catch (e) {}
