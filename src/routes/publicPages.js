@@ -1,6 +1,7 @@
 const express = require('express');
 const { get, all } = require('../db');
 const { wrapAllRoutes } = require('../middleware/asyncHandler');
+const { parseJobEnv } = require('../jobEnv');
 
 // 로그인 없이 볼 수 있는 공개 공고 페이지(/jobs, /jobs/:id)와 검색엔진용 sitemap.xml·robots.txt.
 // 앱(index.html)은 자바스크립트로 그려지는 한 페이지라 검색엔진이 공고를 찾지 못하므로,
@@ -183,6 +184,7 @@ router.get('/jobs/:id', async (req, res, next) => {
   const rows = [
     ['업무', j.duty], ['등급', j.grade], ['기술스택', stack.join(', ')], ['자격증', certs.join(', ')],
     ['기간', j.period], ['단가', j.rate], ['근무 형태', j.work_type], ['근무지', j.location],
+    ['근무·개발 환경', parseJobEnv(j.env_json).join(', ')],
     ['마감', j.deadline ? `${j.deadline} (${dDayLabel(j.deadline)})` : '상시 채용'],
   ].filter(([, v]) => v && String(v).trim());
   // 커뮤니티 등에 공유된 공고 링크(/jobs/12?utm_source=okky)로 들어오면 그 채널을 가입 경로로 이어서 넘깁니다.

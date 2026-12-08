@@ -3327,6 +3327,26 @@ let pickerQuery = '';
 // 선택기는 프로필(stack/cert)과 공고(jobStack/jobCerts) 양쪽에서 함께 사용합니다.
 let pendingJobStack = [];
 let pendingJobCerts = [];
+// 공고 '근무·개발 환경' 칩(개선-023). 서버 src/jobEnv.js와 같은 목록입니다.
+const JOB_ENV_OPTIONS = ['망분리(인터넷 제한)', '인터넷 사용 가능', '장비 지급', '본인 장비 지참', '보안 프로그램 설치',
+  'Git', 'SVN', 'Jira·Confluence', '슬랙', '팀즈', '원격 회의'];
+const JOB_ENV_EXCLUSIVE = [['망분리(인터넷 제한)', '인터넷 사용 가능'], ['장비 지급', '본인 장비 지참']];
+let pendingJobEnv = [];
+function jobEnvChipsHtml(){
+  return JOB_ENV_OPTIONS.map((o,i)=>`<span class="tag${pendingJobEnv.includes(o)?' on':''}" style="cursor:pointer;" onclick="toggleJobEnv(${i})">${esc(o)}</span>`).join('');
+}
+// 서로 반대인 칩(망분리/인터넷 가능, 장비 지급/본인 장비)은 하나만 켜집니다.
+function toggleJobEnv(i){
+  const v = JOB_ENV_OPTIONS[i];
+  if(pendingJobEnv.includes(v)) pendingJobEnv = pendingJobEnv.filter(x => x !== v);
+  else {
+    const pair = JOB_ENV_EXCLUSIVE.find(p => p.includes(v));
+    if(pair) pendingJobEnv = pendingJobEnv.filter(x => !pair.includes(x));
+    pendingJobEnv.push(v);
+  }
+  const el = document.getElementById('pj-env-tags');
+  if(el) el.innerHTML = jobEnvChipsHtml();
+}
 let pickerReturn = 'profileEdit';   // 선택을 마치면 돌아갈 화면
 let pickerReturnParam = null;
 
@@ -3641,6 +3661,7 @@ async function postJob(skipPrecheck){
       title,
       stack,
       certs,
+      env: [...pendingJobEnv],
       period: document.getElementById('pj-period').value.trim(),
       rate: document.getElementById('pj-rate').value.trim(),
       work_type: document.getElementById('pj-type').value.trim(),
@@ -3751,7 +3772,7 @@ async function proxyPostJob(skipPrecheck){
   try{
     await apiFetch('/admin/proxy/jobs', {method:'POST', body:{
       companyId: proxyCompany.id, consent: true,
-      title, stack: [...pendingJobStack], certs: [...pendingJobCerts],
+      title, stack: [...pendingJobStack], certs: [...pendingJobCerts], env: [...pendingJobEnv],
       period: document.getElementById('pj-period').value.trim(),
       rate: document.getElementById('pj-rate').value.trim(),
       work_type: document.getElementById('pj-type').value.trim(),
@@ -3777,6 +3798,7 @@ async function updateJob(id){
       title,
       stack,
       certs,
+      env: [...pendingJobEnv],
       period: document.getElementById('pj-period').value.trim(),
       rate: document.getElementById('pj-rate').value.trim(),
       work_type: document.getElementById('pj-type').value.trim(),
@@ -4293,6 +4315,9 @@ async function screenJobDetail(){
     ${(j.certs && j.certs.length) ? `
       <div class="section-label with-ic">${I.badgeCheck}요구 자격증</div>
       <div class="tag-row">${j.certs.map(c=>`<span class="tag">${esc(c)}</span>`).join('')}</div>` : ''}
+    ${(j.env && j.env.length) ? `
+      <div class="section-label with-ic">${I.gear}근무·개발 환경</div>
+      <div class="tag-row">${j.env.map(c=>`<span class="tag">${esc(c)}</span>`).join('')}</div>` : ''}
     <div class="section-label with-ic">${I.layers}요구 기술스택</div>
     ${stackTags(j.stack, j.matchedStack)}
     <div class="section-label with-ic">${I.checklist}상세 내용</div>
@@ -6624,7 +6649,7 @@ async function searchProxyCompanies(){
 function startProxyPost(id, name, bizVerified){
   if(!proxyConsent){ toast('기업 담당자 동의를 먼저 확인해주세요'); return; }
   proxyCompany = { id, name, bizVerified: !!bizVerified };
-  jobDraft = null; pendingJobStack = []; pendingJobCerts = [];
+  jobDraft = null; pendingJobStack = []; pendingJobCerts = []; pendingJobEnv = [];
   go('jobPost');
 }
 async function createProxyCompany(){
@@ -7398,6 +7423,8 @@ function jobAiResultHtml(s){
   if(newStack.length) rows.push(`<label class="ai-fill-row"><input type="checkbox" data-ai-key="stack" checked><div style="min-width:0;"><div class="ai-fill-lbl">기술스택 ${newStack.length}개 추가</div><div class="ai-fill-val">${newStack.map(x=>`<span class="tag">${esc(x)}</span>`).join(' ')}</div></div></label>`);
   const newCerts = s.certs.filter(x => !pendingJobCerts.includes(x));
   if(newCerts.length) rows.push(`<label class="ai-fill-row"><input type="checkbox" data-ai-key="certs" checked><div style="min-width:0;"><div class="ai-fill-lbl">자격증 ${newCerts.length}개 추가</div><div class="ai-fill-val">${newCerts.map(x=>`<span class="tag">${esc(x)}</span>`).join(' ')}</div></div></label>`);
+  const newEnv = (s.env || []).filter(x => JOB_ENV_OPTIONS.includes(x) && !pendingJobEnv.includes(x));
+  if(newEnv.length) rows.push(`<label class="ai-fill-row"><input type="checkbox" data-ai-key="env" checked><div style="min-width:0;"><div class="ai-fill-lbl">근무·개발 환경 ${newEnv.length}개 선택</div><div class="ai-fill-val">${newEnv.map(x=>`<span class="tag">${esc(x)}</span>`).join(' ')}</div></div></label>`);
   add('period', '근무 기간', s.period, cur('pj-period'));
   add('start', '투입 예정일', s.start_date, cur('pj-start'), esc(s.start_date) + ` <span class="page-sub">(${esc(availLabel(s.start_date))})</span>`);
   add('rate', '단가', s.rate, cur('pj-rate'));
@@ -7423,6 +7450,7 @@ function applyJobAiFill(){
   if(on('title')) setVal('pj-title', s.title);
   if(on('stack')) s.stack.forEach(x => { if(!pendingJobStack.some(p => p.toLowerCase() === x.toLowerCase())) pendingJobStack.push(x); });
   if(on('certs')) s.certs.forEach(x => { if(!pendingJobCerts.includes(x)) pendingJobCerts.push(x); });
+  if(on('env')) (s.env || []).forEach(x => { const i = JOB_ENV_OPTIONS.indexOf(x); if(i >= 0 && !pendingJobEnv.includes(x)) toggleJobEnv(i); });
   if(on('period')) setVal('pj-period', s.period);
   if(on('start')) setVal('pj-start', s.start_date);
   if(on('rate')) setVal('pj-rate', s.rate);
@@ -7450,6 +7478,7 @@ async function screenJobPost(){
   if(!jobDraft){
     pendingJobStack = server ? [...server.stack] : [];
     pendingJobCerts = server ? [...(server.certs || [])] : [];
+    pendingJobEnv = server ? [...(server.env || [])] : [];
   }
   jobDraft = null;
   const loc = splitLocation(job && job.location);
@@ -7479,6 +7508,11 @@ async function screenJobPost(){
       <div class="tag-row" id="pj-cert-tags">${pendingJobCerts.map((v,i)=>`<span class="tag on rm" onclick="removeJobCert(${i})">${esc(v)} ${I.x}</span>`).join('')}</div>
       <button class="btn btn-outline" style="margin-top:8px; display:flex; align-items:center; justify-content:center; gap:7px;" onclick="openPicker('jobCerts','jobPost'${isEdit?`, ${state.param}`:''})">${I.search}분류에서 찾아보기 · 직접 추가</button>
       <div class="page-sub" style="margin-top:5px;">자격증이 필요한 프로젝트라면 지정해주세요.</div>
+    </div>
+    <div class="form-field">
+      <label class="form-label">근무·개발 환경 (선택)</label>
+      <div class="tag-row" id="pj-env-tags">${jobEnvChipsHtml()}</div>
+      <div class="page-sub" style="margin-top:5px;">해당하는 것을 눌러 고르세요. 망분리·장비처럼 지원 전에 자주 묻는 내용을 미리 알려 주면 문의가 줄어요.</div>
     </div>
     <div class="form-field"><label class="form-label">근무 기간</label><input id="pj-period" class="form-input" placeholder="예: 6개월" value="${job?esc(job.period):''}"></div>
     <div class="form-field"><label class="form-label">투입 예정일 (선택)</label><input id="pj-start" class="form-input" type="date" value="${job&&job.start_date?esc(job.start_date):''}">

@@ -19,6 +19,7 @@ const { normalizeDate } = require('../workConditions');
 const { pairDetail } = require('../recommend');
 const { reasonFor } = require('../aiRecoReason');
 const { EDU_DEGREES, normalizeEducation } = require('../education');
+const { JOB_ENV_OPTIONS, normalizeJobEnv } = require('../jobEnv');
 
 const router = express.Router();
 wrapAllRoutes(router);
@@ -348,10 +349,11 @@ const JOB_SCHEMA = {
     location_detail: { type: 'string' },
     start_date: { type: 'string' },
     deadline: { type: 'string' },
+    env: { type: 'array', items: { type: 'string', enum: JOB_ENV_OPTIONS } },
     description: { type: 'string' },
   },
   required: ['title', 'duty', 'grade', 'stack', 'certs', 'period', 'rate', 'work_mode', 'work_detail',
-    'region', 'location_detail', 'start_date', 'deadline', 'description'],
+    'region', 'location_detail', 'start_date', 'deadline', 'env', 'description'],
   additionalProperties: false,
 };
 
@@ -374,6 +376,7 @@ function jobInstructions(today) {
 - location_detail: 근무지 상세(예: "강서구 마곡", "판교"). 20자 이내. 번지·건물 호수까지는 넣지 마세요.
 - start_date: 투입 예정일 YYYY-MM-DD. 날짜가 적혀 있으면 그 날짜, "즉시"면 오늘, "11월 초"처럼 월만 있으면 그 달 1일. 오늘보다 이전이거나 알 수 없으면 빈 문자열.
 - deadline: 지원 마감일 YYYY-MM-DD. 적혀 있을 때만. 없으면 빈 문자열.
+- env: 근무·개발 환경. 다음 중 글에 분명히 적힌 것만 고르세요: ${JOB_ENV_OPTIONS.join(', ')}. 망분리·폐쇄망이면 "망분리(인터넷 제한)", 노트북·PC 지급이면 "장비 지급", 개인 노트북 지참이면 "본인 장비 지참". 없으면 빈 배열.
 - description: 공고 상세 내용. "[업무 내용]", "[자격 요건]", "[우대 사항]", "[근무 조건]" 소제목 아래 글머리표(-)로 정리하세요. 글에 있는 내용만, 1200자 이내.`;
 }
 
@@ -411,6 +414,7 @@ function cleanJobSuggestion(raw, today) {
     location_detail: region && region !== '원격' && region !== '협의' ? str(scrubProfileText(raw.location_detail), 30) : '',
     start_date: futureDate(raw.start_date),
     deadline: futureDate(raw.deadline),
+    env: normalizeJobEnv(raw.env) || [],
     description: str(scrubProfileText(raw.description), 3000),
   };
 }
