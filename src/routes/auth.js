@@ -12,6 +12,7 @@ const securityLog = require('../securityLog');
 const mfa = require('../mfa');
 const emailVerify = require('../emailVerify');
 const { revokeTokens, forgetUser } = require('../tokenRevocation');
+const passwordReset = require('../passwordReset');
 
 const router = express.Router();
 wrapAllRoutes(router);
@@ -290,6 +291,40 @@ router.post('/login', async (req, res) => {
   await securityLog.logEvent('login_success', { email, ip, userId: user.id, detail: isAdminEmail(user.email) ? '관리자 (2단계 인증 미설정)' : '' });
   const token = signToken({ id: user.id, role: user.role, email: user.email });
   res.json({ token, user: { id: user.id, email: user.email, role: user.role, isAdmin: isAdminEmail(user.email) } });
+});
+
+// 비밀번호 찾기 ① 재설정 메일 요청. 가입 여부가 드러나지 않도록 항상 같은 응답을 줍니다.
+router.post('/password-reset/request', async (req, res) => {
+  const email = typeof (req.body || {}).email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  if (EMAIL_RE.test(email)) {
+    await passwordReset.requestPasswordReset(email, req)
+      .catch((e) => console.warn('[김프리] 비밀번호 찾기 메일 발송 실패:', e.message));
+  }
+  res.json({ ok: true });
+});
+
+// 비밀번호 찾기 ② 메일의 링크(/?reset_password=…)로 들어오면 링크가 아직 쓸 수 있는지 먼저 확인합니다.
+router.post('/password-reset/check', async (req, res) => {
+  const user = await passwordReset.findResetUser((req.body || {}).token);
+  if (!user) return res.status(400).json({ error: '비밀번호 재설정 링크가 만료됐거나 이미 사용됐어요. 비밀번호 찾기를 다시 해주세요.', code: 'RESET_INVALID' });
+  res.json({ ok: true, email: identity.maskEmail(user.email) });
+});
+
+// 비밀번호 찾기 ③ 새 비밀번호 저장. 다른 기기의 로그인은 모두 끊고, 새 비밀번호로 다시 로그인하게 합니다.
+router.post('/password-reset/confirm', async (req, res) => {
+  const { token, password } = req.body || {};
+  const user = await passwordReset.findResetUser(token);
+  if (!user) return res.status(400).json({ error: '비밀번호 재설정 링크가 만료됐거나 이미 사용됐어요. 비밀번호 찾기를 다시 해주세요.', code: 'RESET_INVALID' });
+  if (typeof password !== 'string' || password.length < MIN_PASSWORD_LEN || !PASSWORD_RE.test(password)) {
+    return res.status(400).json({ error: `비밀번호는 영문과 숫자를 포함해 ${MIN_PASSWORD_LEN}자 이상이어야 해요.` });
+  }
+  const { hash, salt } = hashPassword(password);
+  if (!(await passwordReset.completePasswordReset(user, hash, salt))) {
+    return res.status(400).json({ error: '비밀번호 재설정 링크가 만료됐거나 이미 사용됐어요. 비밀번호 찾기를 다시 해주세요.', code: 'RESET_INVALID' });
+  }
+  await revokeTokens(user.id);
+  await securityLog.logEvent('password_reset', { email: user.email, ip: securityLog.clientIp(req), userId: user.id, detail: '비밀번호 찾기로 재설정' });
+  res.json({ ok: true });
 });
 
 // 계정 연결: 관리자가 공고를 대신 등록하며 만든 기업 계정을, 담당자가 링크로 들어와 비밀번호를 정해 넘겨받습니다.

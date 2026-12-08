@@ -805,7 +805,7 @@ function go(screen, param){
 window.go = go;
 
 function goBackFrom(ret, fallback){
-  const valid = ret && ret.screen && !['onboarding','login','signup','alerts'].includes(ret.screen);
+  const valid = ret && ret.screen && !['onboarding','login','signup','alerts','forgotPassword','resetPassword'].includes(ret.screen);
   if(valid) go(ret.screen, ret.param);
   else go(fallback);
 }
@@ -1899,6 +1899,71 @@ async function completeEmailVerify(token){
     go('emailVerifySent');
   }
 }
+/* ---------------- 비밀번호 찾기 ---------------- */
+// 이메일을 입력하면 재설정 링크를 메일로 보냅니다(가입 여부와 관계없이 같은 안내). 링크(/?reset_password=…)를 열면 새 비밀번호를 정해요.
+let forgotState = { email: '', sent: false };
+let resetToken = null;
+function openForgotPassword(){
+  const el = document.getElementById('li-email');
+  forgotState = { email: el ? el.value.trim() : '', sent: false };
+  go('forgotPassword');
+}
+function screenForgotPassword(){
+  const f = forgotState;
+  return `${statusbar()}
+  <div class="app-header"><div class="back-row"><div class="back-btn" onclick="go('login')">${I.back}</div><div class="page-title">비밀번호 찾기</div></div></div>
+  <div class="content">
+    ${f.sent ? `<div class="banner light" style="cursor:default;">
+      <div class="banner-eyebrow">메일을 확인해 주세요</div>
+      <div class="banner-title" style="font-size:17px;">비밀번호 재설정 메일을 보냈어요</div>
+      <div class="banner-sub" style="color:var(--slate);"><b>${esc(f.email)}</b>(으)로 가입한 계정이 있으면 재설정 링크가 담긴 메일이 가요. 링크는 30분 동안 1번만 쓸 수 있어요.</div>
+    </div>` : `<div class="page-sub" style="margin-bottom:14px; line-height:1.6;">가입한 이메일을 입력하면 새 비밀번호를 정할 수 있는 링크를 메일로 보내 드려요.</div>`}
+    <div class="form-field" style="margin-top:${f.sent ? '14px' : '0'};"><label class="form-label">가입한 이메일</label><input id="fp-email" class="form-input" type="email" placeholder="you@example.com" value="${esc(f.email)}" onkeydown="if(event.key==='Enter'){event.preventDefault();requestPasswordReset();}"></div>
+    <div class="page-sub" style="margin-bottom:12px; line-height:1.6;">메일이 보이지 않으면 스팸함·프로모션함도 확인해 주세요. 카카오·네이버·구글로 가입한 계정은 비밀번호가 없어서, 어느 버튼으로 로그인하면 되는지 메일로 알려 드려요.</div>
+    <button class="btn btn-primary" onclick="requestPasswordReset()">${f.sent ? '메일 다시 받기' : '재설정 메일 받기'}</button>
+    <button class="btn btn-outline" style="margin-top:8px;" onclick="go('login')">로그인 화면으로</button>
+  </div>`;
+}
+async function requestPasswordReset(){
+  const email = (document.getElementById('fp-email').value || '').trim();
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ toast('가입한 이메일을 정확히 입력해주세요'); return; }
+  try{
+    await apiFetch('/auth/password-reset/request', {method:'POST', body:{ email }});
+    const again = forgotState.sent;
+    forgotState = { email, sent: true };
+    if(again) toast('메일을 다시 보냈어요. 다시 받기는 1분에 한 번 할 수 있어요');
+    render();
+  }catch(e){ toast(e.message); }
+}
+async function screenResetPassword(){
+  let info = null, err = '';
+  try{ info = await apiFetch('/auth/password-reset/check', {method:'POST', body:{ token: resetToken || '' }}); }
+  catch(e){ err = e.message; }
+  return `${statusbar()}
+  <div class="app-header"><div class="back-row"><div class="back-btn" onclick="resetToken=null; go('login')">${I.back}</div><div class="page-title">새 비밀번호 정하기</div></div></div>
+  <div class="content">
+    ${info ? `<div class="page-sub" style="margin-bottom:14px; line-height:1.6;"><b style="color:var(--ink);">${esc(info.email)}</b> 계정의 새 비밀번호를 정해 주세요. 바꾸면 다른 기기의 로그인은 모두 풀려요.</div>
+    ${passwordField('rp-new', '새 비밀번호', '영문+숫자 포함 8자 이상', 'new-password')}
+    ${passwordField('rp-new-confirm', '새 비밀번호 확인', '새 비밀번호를 다시 입력해주세요', 'new-password')}
+    <button class="btn btn-primary" onclick="submitResetPassword()">비밀번호 바꾸기</button>`
+    : `<div class="reco-empty" style="text-align:left; line-height:1.6;">${esc(err || '비밀번호 재설정 링크를 확인하지 못했어요.')}</div>
+    <button class="btn btn-primary" style="margin-top:12px;" onclick="resetToken=null; forgotState={email:'', sent:false}; go('forgotPassword')">비밀번호 찾기 다시 하기</button>
+    <button class="btn btn-outline" style="margin-top:8px;" onclick="resetToken=null; go('login')">로그인 화면으로</button>`}
+  </div>`;
+}
+async function submitResetPassword(){
+  const password = document.getElementById('rp-new').value;
+  const confirmPw = document.getElementById('rp-new-confirm').value;
+  if(!password){ toast('새 비밀번호를 입력해주세요'); return; }
+  if(password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)){ toast('비밀번호는 영문과 숫자를 포함해 8자 이상이어야 해요'); return; }
+  if(password !== confirmPw){ toast('새 비밀번호가 일치하지 않아요'); return; }
+  try{
+    await apiFetch('/auth/password-reset/confirm', {method:'POST', body:{ token: resetToken || '', password }});
+    resetToken = null;
+    toast('비밀번호를 바꿨어요. 새 비밀번호로 로그인해 주세요');
+    go('login');
+  }catch(e){ toast(e.message); if(e.code === 'RESET_INVALID') render(); }
+}
 // 이메일 로그인 실패: 계정이 없는지 비밀번호가 틀렸는지는 보안상 구분해 알려주지 않고(서버도 같은 응답),
 // 대신 아직 회원이 아니면 회원가입을 하도록 권합니다.
 function showLoginFailHelp(email){
@@ -1909,6 +1974,7 @@ function showLoginFailHelp(email){
       <div style="font-size:17px; font-weight:800; color:var(--ink); margin-bottom:10px;">로그인하지 못했어요</div>
       <div style="font-size:14px; line-height:1.65; color:var(--ink);">이메일 또는 비밀번호가 맞지 않아요.<br><b>아직 김프리 회원이 아니라면</b> 회원가입 후 이용해 주세요.</div>
       <div class="page-sub" style="margin-top:8px; line-height:1.6;">카카오·네이버·구글로 가입했다면 위쪽 버튼으로 로그인해 주세요.</div>
+      <div class="page-sub" style="margin-top:8px; line-height:1.6;">비밀번호가 기억나지 않으면 <b style="color:var(--ink); text-decoration:underline; cursor:pointer;" onclick="closeConfirm(); openForgotPassword()">비밀번호 찾기</b></div>
       <div style="display:flex; gap:8px; margin-top:16px;">
         <button class="confirm-cancel" style="${btn}" onclick="closeConfirm(); const pw=document.getElementById('li-password'); if(pw){ pw.value=''; pw.focus(); }">다시 입력</button>
         <button class="confirm-ok" style="${btn} flex:1.4;" onclick="closeConfirm(); signupFromLogin('${role}', ${esc(JSON.stringify(email))})">회원가입</button>
@@ -2050,6 +2116,7 @@ async function consumeOAuthHash(){
     // 관리자가 대신 만든 기업 계정을 넘겨받는 링크(/?claim=...)
     if(params.get('claim')){ claimToken = params.get('claim'); go('claimAccount'); return true; }
     if(params.get('verify_email')){ await completeEmailVerify(params.get('verify_email')); return true; }
+    if(params.get('reset_password')){ resetToken = params.get('reset_password'); go('resetPassword'); return true; }
     const isOAuthCallback = ['oauth_error','token','oauth_pending','mfa'].some(k => params.has(k));
     if(!isOAuthCallback) return false;
 
@@ -3971,7 +4038,8 @@ function screenLogin(){
         <div onclick="togglePasswordVisibility('li-password', this)" title="비밀번호 보기" role="button" aria-label="비밀번호 보기" style="position:absolute; right:12px; top:50%; transform:translateY(-50%); cursor:pointer; color:var(--slate-light);">${I.eye}</div>
       </div></div>
     <button class="btn btn-primary" onclick="doLogin()">이메일로 로그인</button>
-    <div class="server-line" style="margin-top:16px;">계정이 없으신가요? <b onclick="go('signup')">회원가입</b></div>
+    <div class="server-line" style="margin-top:14px;"><b onclick="openForgotPassword()">비밀번호를 잊으셨나요?</b></div>
+    <div class="server-line" style="margin-top:10px;">계정이 없으신가요? <b onclick="go('signup')">회원가입</b></div>
     <div style="margin-top:22px;">${siteFooterHtml(true, true)}</div>
   </div>`;
 }
@@ -6299,6 +6367,7 @@ const SECURITY_EVENT_LABELS = {
   scrape_suspected: ['대량 조회 의심', 'fail'],
   spam_suspected: ['자동 도배 의심', 'fail'],
   mfa_enabled: ['2단계 인증 켬', 'pass'], mfa_reset: ['2단계 인증 초기화', 'fail'],
+  password_reset: ['비밀번호 찾기로 재설정', 'pending'],
 };
 let adminSecurityFilter = 'alert';
 function setAdminSecurityFilter(f){ adminSecurityFilter = f; render(); }
@@ -7432,7 +7501,7 @@ async function screenJobPost(){
 let renderSeq = 0;
 async function render(){
   const el = document.getElementById('screen');
-  const needsAuth = !["onboarding","serverSetup","signup","login","oauthRole","mfaVerify","claimAccount","emailVerifySent"].includes(state.screen);
+  const needsAuth = !["onboarding","serverSetup","signup","login","oauthRole","mfaVerify","claimAccount","emailVerifySent","forgotPassword","resetPassword"].includes(state.screen);
   if(needsAuth && !state.token){ state.screen = "onboarding"; }
   // 다른 회원 유형 전용 화면이 열리려 하면 홈으로 돌려보냅니다.
   if(state.token && state.role && !screenAllowed(state.screen)){
@@ -7462,7 +7531,7 @@ async function render(){
       savedJobs: screenSavedJobs, followedCompanies: screenFollowedCompanies, profileViews: screenProfileViews, receivedProposals: screenReceivedProposals,
       proposeForm: screenProposeForm, pickerScreen: screenPicker,
       reviewForm: screenReviewForm,
-      adminReports: screenAdminReports, adminInquiries: screenAdminInquiries, plans: screenPlans, bizVerify: screenBizVerify, adminProxyJobs: screenAdminProxyJobs, adminProposalLimit: screenAdminProposalLimit, claimAccount: screenClaimAccount, emailVerifySent: screenEmailVerifySent, reportJob: screenReportJob,
+      adminReports: screenAdminReports, adminInquiries: screenAdminInquiries, plans: screenPlans, bizVerify: screenBizVerify, adminProxyJobs: screenAdminProxyJobs, adminProposalLimit: screenAdminProposalLimit, claimAccount: screenClaimAccount, emailVerifySent: screenEmailVerifySent, forgotPassword: screenForgotPassword, resetPassword: screenResetPassword, reportJob: screenReportJob,
       invite: screenInvite, careerVerify: screenCareerVerify, adminCareerVerify: screenAdminCareerVerify, adminPerformance: screenAdminPerformance, adminSignupStats: screenAdminSignupStats, adminAiUsage: screenAdminAiUsage, adminSecurity: screenAdminSecurity, adminDuplicates: screenAdminDuplicates, mfaVerify: screenMfaVerify, mfaSetup: screenMfaSetup,
       notices: screenNotices, events: screenEvents, faq: screenFaq, aiChat: screenAiChat, supportInquiry: screenSupportInquiry,
       announcementForm: screenAnnouncementForm,

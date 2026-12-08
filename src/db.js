@@ -132,6 +132,10 @@ if (USE_POSTGRES) {
     await ensureColumnPg('users', 'email_verify_hash', 'TEXT');
     await ensureColumnPg('users', 'email_verify_expires', 'TEXT');
     await ensureColumnPg('users', 'email_verify_sent_at', 'TEXT');
+    // 비밀번호 찾기(재설정 링크, src/passwordReset.js)
+    await ensureColumnPg('users', 'pw_reset_hash', 'TEXT');
+    await ensureColumnPg('users', 'pw_reset_expires', 'TEXT');
+    await ensureColumnPg('users', 'pw_reset_sent_at', 'TEXT');
     // 프리랜서 연락처 + 제안 받기 설정
     await ensureColumnPg('freelancer_profiles', 'phone', "TEXT NOT NULL DEFAULT ''");
     await ensureColumnPg('freelancer_profiles', 'email', "TEXT NOT NULL DEFAULT ''");
@@ -296,6 +300,9 @@ if (USE_POSTGRES) {
     addCol('users', 'email_verify_hash', 'TEXT');
     addCol('users', 'email_verify_expires', 'TEXT');
     addCol('users', 'email_verify_sent_at', 'TEXT');
+    addCol('users', 'pw_reset_hash', 'TEXT');
+    addCol('users', 'pw_reset_expires', 'TEXT');
+    addCol('users', 'pw_reset_sent_at', 'TEXT');
     addCol('freelancer_profiles', 'phone', "TEXT NOT NULL DEFAULT ''");
     addCol('freelancer_profiles', 'email', "TEXT NOT NULL DEFAULT ''");
     addCol('freelancer_profiles', 'accept_proposals', 'INTEGER NOT NULL DEFAULT 1');

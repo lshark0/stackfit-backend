@@ -86,4 +86,5 @@ async function consumeVerificationToken(token) {
 
 module.exports = {
   emailVerifyEnabled, needsEmailVerification, sendVerificationMail, resendVerificationMail, consumeVerificationToken,
+  sendMail, hashToken, siteUrl,
 };
