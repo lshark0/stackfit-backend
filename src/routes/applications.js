@@ -10,6 +10,7 @@ const { freelancerMissingFields } = require('../profileCheck');
 const { pairScore } = require('../recommend');
 const { normalizeSource } = require('../contactSource');
 const { BLOCKED_MSG, isBlockedBetween } = require('../blocks');
+const { markApplicationsViewed } = require('../applicationViews');
 
 const router = express.Router();
 wrapAllRoutes(router);
@@ -138,7 +139,7 @@ async function ensureAcceptedProject(job, freelancerId) {
 router.get('/me/applications', requireAuth, requireRole('freelancer'), async (req, res) => {
   const rows = await all(
     `SELECT a.id AS application_id, a.status AS application_status, a.created_at,
-            a.note AS apply_note, a.available_from AS apply_available_from, j.*, c.name AS org
+            a.note AS apply_note, a.available_from AS apply_available_from, a.viewed_at AS company_viewed_at, j.*, c.name AS org
      FROM applications a
      JOIN jobs j ON j.id = a.job_id
      LEFT JOIN companies c ON c.user_id = j.company_id
@@ -171,7 +172,7 @@ router.get('/me/applications', requireAuth, requireRole('freelancer'), async (re
 router.get('/company/applicants', requireAuth, requireRole('company'), async (req, res) => {
   const rows = await all(
     `SELECT a.id AS application_id, a.status, a.created_at AS applied_at, a.freelancer_id,
-            a.note AS apply_note, a.available_from AS apply_available_from,
+            a.note AS apply_note, a.available_from AS apply_available_from, a.viewed_at,
             j.id AS job_id, j.title AS job_title, j.stack_json AS job_stack_json, f.*
      FROM applications a
      JOIN jobs j ON j.id = a.job_id
@@ -180,6 +181,8 @@ router.get('/company/applicants', requireAuth, requireRole('company'), async (re
      ORDER BY a.created_at DESC, a.id DESC`,
     [req.user.id]
   );
+  // 처음 확인한 지원서는 확인 시각을 남기고 프리랜서에게 알립니다(개선-022). 화면에는 'NEW'로 표시.
+  const firstViewed = new Set(await markApplicationsViewed(req.user.id, rows));
   res.json({
     applicants: rows.map((r) => {
       const stack = r.stack_json ? JSON.parse(r.stack_json) : [];
@@ -194,6 +197,7 @@ router.get('/company/applicants', requireAuth, requireRole('company'), async (re
         stack,
         match: computeMatch(JSON.parse(r.job_stack_json), stack),
         ...stackCounts(JSON.parse(r.job_stack_json), stack),
+        isNew: firstViewed.has(r.application_id),
       };
     }),
   });
@@ -205,11 +209,16 @@ router.get('/jobs/:id/applicants', requireAuth, requireRole('company'), async (r
   const jobStack = JSON.parse(job.stack_json);
   const rows = await all(
     `SELECT a.id AS application_id, a.status, a.created_at, a.freelancer_id,
-            a.note AS apply_note, a.available_from AS apply_available_from, f.*
+            a.note AS apply_note, a.available_from AS apply_available_from, a.viewed_at, f.*
      FROM applications a LEFT JOIN freelancer_profiles f ON f.user_id = a.freelancer_id
      WHERE a.job_id = ? ORDER BY a.created_at DESC`,
     [req.params.id]
   );
+  // 처음 확인한 지원서는 확인 시각을 남기고 프리랜서에게 알립니다(개선-022). 화면에는 'NEW'로 표시.
+  const firstViewed = new Set(await markApplicationsViewed(
+    req.user.id,
+    rows.map(r => ({ ...r, job_id: job.id, job_title: job.title }))
+  ));
   // 수락 취소는 계약서에 양측 모두 동의하기 전(stage 1, 미동의)까지만 가능합니다.
   // 이미 계약이 진행된 뒤에는 취소 버튼을 보여줘도 눌러보면 실패하므로, 여기서 미리 판단해 내려줍니다.
   const canCancelById = {};
@@ -233,6 +242,7 @@ router.get('/jobs/:id/applicants', requireAuth, requireRole('company'), async (r
         ...stackCounts(jobStack, stack),
         resume_url: signedFileUrl(r.resume_filename),
         canCancelAcceptance: r.status === 'accepted' ? !!canCancelById[r.freelancer_id] : false,
+        isNew: firstViewed.has(r.application_id),
       };
     }),
   });
