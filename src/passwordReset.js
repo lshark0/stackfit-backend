@@ -1,7 +1,8 @@
 // 비밀번호 찾기(재설정 메일)
 // - 이메일을 입력하면 그 계정으로 비밀번호 재설정 링크를 메일로 보냅니다(30분 동안 1번만 사용 가능).
 // - 가입 여부가 드러나지 않도록 요청한 쪽에는 결과와 관계없이 같은 응답을 줍니다.
-// - 카카오·네이버·구글 등 소셜 로그인으로 가입한 계정은 비밀번호가 없으므로, 어느 버튼으로 로그인하면 되는지 메일로 알려 줍니다.
+// - 소셜 로그인이 연결된 계정도 재설정 링크를 보냅니다. 이메일로 가입한 뒤 같은 이메일의 소셜 계정을 연결한 경우
+//   (기업회원 등) 이메일 로그인을 계속 쓰므로, 링크와 함께 연결된 소셜 버튼으로도 로그인할 수 있다고 알려 줍니다.
 // - 관리자가 대신 만들고 아직 넘겨받지 않은 기업 계정은 '계정 연결 링크'로만 넘겨받게 하므로 메일을 보내지 않습니다.
 // - 링크 원문은 메일에만 있고 DB에는 해시만 둡니다. 새 비밀번호를 정하면 다른 기기의 로그인은 모두 끊깁니다.
 // - 메일 설정(RESEND_API_KEY·MAIL_FROM)이 없으면 보내지 않고, 운영 서버가 아닌 곳(로컬 시험)에서는 링크를 로그에 남깁니다.
@@ -35,46 +36,34 @@ async function requestPasswordReset(email, req) {
   if (user.pw_reset_sent_at && Date.now() - Date.parse(user.pw_reset_sent_at) < RESEND_GAP_MS) return;
   const nowIso = new Date().toISOString();
 
-  if (user.oauth_provider) {
-    await run('UPDATE users SET pw_reset_sent_at = ? WHERE id = ?', [nowIso, user.id]);
-    const name = PROVIDER_NAMES[user.oauth_provider] || user.oauth_provider;
-    const link = `${siteUrl(req)}/`;
-    await deliver({
-      to: user.email,
-      subject: '[김프리] 로그인 방법 안내',
-      text: `김프리 비밀번호 찾기를 요청하셨어요.\n\n이 이메일의 계정은 ${name} 로그인으로 가입해 비밀번호가 따로 없어요. 로그인 화면에서 '${name}' 버튼으로 로그인해 주세요.\n${link}\n\n직접 요청하지 않으셨다면 이 메일은 무시하셔도 됩니다.\n\n김프리 · 마켓리어`,
-      html: mailBox('로그인 방법 안내',
-        `<p style="font-size:14.5px; margin:0 0 20px;">김프리 비밀번호 찾기를 요청하셨어요. 이 이메일의 계정은 <b>${name} 로그인</b>으로 가입해 비밀번호가 따로 없어요. 로그인 화면에서 <b>${name}</b> 버튼으로 로그인해 주세요.</p>
-  <p style="margin:0 0 20px;"><a href="${link}" style="display:inline-block; padding:12px 22px; border-radius:10px; background:#141821; color:#ffffff; font-weight:700; text-decoration:none;">김프리로 가기</a></p>`,
-        '직접 요청하지 않으셨다면 이 메일은 무시하셔도 됩니다.'),
-    }, `소셜(${name}) 계정 안내`);
-    return;
-  }
-
   const token = crypto.randomBytes(32).toString('base64url');
   await run(
     'UPDATE users SET pw_reset_hash = ?, pw_reset_expires = ?, pw_reset_sent_at = ? WHERE id = ?',
     [hashToken(token), new Date(Date.now() + TOKEN_TTL_MS).toISOString(), nowIso, user.id]
   );
   const link = `${siteUrl(req)}/?reset_password=${encodeURIComponent(token)}`;
+  const social = user.oauth_provider ? (PROVIDER_NAMES[user.oauth_provider] || user.oauth_provider) : '';
+  const socialText = social ? `\n\n이 계정은 ${social} 로그인도 연결돼 있어요. 로그인 화면의 '${social}' 버튼으로도 들어올 수 있어요.` : '';
+  const socialHtml = social ? `<p style="font-size:13px; color:#5B6472; margin:0 0 20px;">이 계정은 <b>${social} 로그인</b>도 연결돼 있어요. 로그인 화면의 <b>${social}</b> 버튼으로도 들어올 수 있어요.</p>` : '';
   await deliver({
     to: user.email,
     subject: '[김프리] 비밀번호 재설정 안내',
-    text: `김프리 비밀번호 찾기를 요청하셨어요.\n\n아래 링크를 열어 새 비밀번호를 정해 주세요(30분 동안 1번만 쓸 수 있어요).\n${link}\n\n직접 요청하지 않으셨다면 이 메일은 무시하셔도 됩니다. 비밀번호는 바뀌지 않아요.\n\n김프리 · 마켓리어`,
+    text: `김프리 비밀번호 찾기를 요청하셨어요.\n\n아래 링크를 열어 새 비밀번호를 정해 주세요(30분 동안 1번만 쓸 수 있어요).\n${link}${socialText}\n\n직접 요청하지 않으셨다면 이 메일은 무시하셔도 됩니다. 비밀번호는 바뀌지 않아요.\n\n김프리 · 마켓리어`,
     html: mailBox('비밀번호 재설정 안내',
       `<p style="font-size:14.5px; margin:0 0 20px;">김프리 비밀번호 찾기를 요청하셨어요. 아래 버튼을 눌러 새 비밀번호를 정해 주세요.</p>
   <p style="margin:0 0 20px;"><a href="${link}" style="display:inline-block; padding:12px 22px; border-radius:10px; background:#141821; color:#ffffff; font-weight:700; text-decoration:none;">새 비밀번호 정하기</a></p>
   <p style="font-size:12.5px; color:#5B6472; margin:0 0 6px;">버튼이 열리지 않으면 이 주소를 복사해 브라우저에 붙여 넣으세요. 링크는 30분 동안 1번만 쓸 수 있어요.</p>
-  <p style="font-size:12px; color:#5B6472; word-break:break-all; margin:0 0 20px;">${link}</p>`,
+  <p style="font-size:12px; color:#5B6472; word-break:break-all; margin:0 0 20px;">${link}</p>
+  ${socialHtml}`,
       '직접 요청하지 않으셨다면 이 메일은 무시하셔도 됩니다. 비밀번호는 바뀌지 않아요.'),
   }, link);
 }
 
-// 링크의 토큰이 맞고 만료 전인 회원(이메일 계정). 아니면 null.
+// 링크의 토큰이 맞고 만료 전인 회원. 아니면 null.
 async function findResetUser(token) {
   if (typeof token !== 'string' || token.length < 20 || token.length > 100) return null;
   const user = await get('SELECT * FROM users WHERE pw_reset_hash = ?', [hashToken(token)]);
-  if (!user || user.oauth_provider || !user.pw_reset_expires || Date.parse(user.pw_reset_expires) < Date.now()) return null;
+  if (!user || !user.pw_reset_expires || Date.parse(user.pw_reset_expires) < Date.now()) return null;
   return user;
 }
 
