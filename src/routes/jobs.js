@@ -16,6 +16,7 @@ const { notifyAdmins } = require('../notify');
 const { notifyNewJobLater } = require('../coldStart');
 const { normalizeDate } = require('../workConditions');
 const { blockedIdSet } = require('../blocks');
+const { companyResponseStats } = require('../applicationViews');
 
 // 잡코리아 문의·신고 양식과 동일한 첨부 가능 파일 종류(용량 10MB)
 const REPORT_ATTACH_EXT = ['.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.hwp', '.jpg', '.jpeg', '.gif', '.png', '.pdf', '.zip'];
@@ -174,6 +175,17 @@ router.get('/', optionalAuth, async (req, res) => {
     const viewCountRows = await all(`SELECT job_id, COUNT(*) AS c FROM job_views WHERE job_id IN (${jobIds.map(() => '?').join(',')}) GROUP BY job_id`, jobIds);
     viewCountByJobId = Object.fromEntries(viewCountRows.map((r) => [r.job_id, Number(r.c)]));
   }
+  // 기업에게는 공고별 '아직 확인 안 한 지원서'(검토중이면서 지원자 목록을 열어 보지 않은 것) 수를 보여줍니다(개선-024).
+  let unviewedByJobId = {};
+  if (req.user && req.user.role === 'company' && jobIds.length) {
+    const unviewedRows = await all(
+      `SELECT job_id, COUNT(*) AS c FROM applications
+       WHERE job_id IN (${jobIds.map(() => '?').join(',')}) AND status = 'submitted' AND viewed_at IS NULL
+       GROUP BY job_id`,
+      jobIds
+    );
+    unviewedByJobId = Object.fromEntries(unviewedRows.map((r) => [r.job_id, Number(r.c)]));
+  }
 
   const result = jobs.map(j => {
     const row = {
@@ -185,6 +197,7 @@ router.get('/', optionalAuth, async (req, res) => {
       applicantCount: applicantCountByJobId[j.id] || 0,
       viewCount: viewCountByJobId[j.id] || 0,
     };
+    if (req.user && req.user.role === 'company') row.unviewedCount = unviewedByJobId[j.id] || 0;
     // 프리랜서에게는 홈 추천과 같은 기준의 추천 점수·점수 내역을 붙입니다(기업 평점·사업자 확인 반영).
     if (myProfile) {
       const r = scoreMatch(
@@ -311,7 +324,9 @@ router.get('/:id', optionalAuth, async (req, res) => {
 
   const applicantCount = (await get('SELECT COUNT(*) AS c FROM applications WHERE job_id = ?', [job.id])).c;
   const similarJobs = await similarJobsFor(job, profileStack);
-  res.json({ ...full, match, ...stackCounts(full.stack, profileStack), applied, saved, following, applicantCount: Number(applicantCount), similarJobs });
+  // 이 기업의 지원서 확인 현황(개선-024): 기업 단위 집계만 내려주며, 데이터가 적으면 null
+  const responseStats = await companyResponseStats(job.company_id);
+  res.json({ ...full, match, ...stackCounts(full.stack, profileStack), applied, saved, following, applicantCount: Number(applicantCount), similarJobs, responseStats });
 });
 
 // 공고 저장(기업 본인 등록과 관리자 대리 등록이 함께 씁니다). 제목이 없으면 null.

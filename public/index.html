@@ -1283,6 +1283,17 @@ function applicantBadge(count){
     + `<span style="color:var(--slate-light); display:inline-flex;">${I.usersSm}</span>`
     + `지원자 ${c}명 <b style="color:${color}; font-weight:700; font-family:var(--mono);">${label}</b></span>`;
 }
+// 이 기업의 지원서 확인 현황(개선-024). 서버가 데이터가 충분할 때(3건 이상)만 내려줍니다.
+function responseStatsHtml(rs, isCompany){
+  if(!rs) return '';
+  const days = rs.medianDays==null ? '' : (rs.medianDays < 1 ? ' · 보통 <b>하루 안에</b> 확인' : ` · 보통 <b>${Math.ceil(rs.medianDays)}일</b> 안에 확인`);
+  const tone = rs.rate>=80 ? 'var(--green-deep)' : rs.rate>=50 ? 'var(--amber-deep)' : 'var(--slate)';
+  return `<div class="card" style="padding:12px 14px;">
+    <div class="card-title" style="font-size:13px; display:flex; align-items:center; gap:6px;">${I.eyeSm}이 기업의 지원서 확인 현황</div>
+    <div style="font-size:12.5px; color:var(--ink); margin-top:6px;">최근 90일 지원서 ${rs.total}건 중 <b style="color:${tone}; font-family:var(--mono);">${rs.checked}건(${rs.rate}%)</b> 확인${days}</div>
+    <div class="page-sub" style="margin-top:4px; font-size:11.5px;">${isCompany ? '프리랜서에게도 이렇게 보여요. 지원자 관리에서 지원서를 열면 확인으로 기록돼요.' : '지원 후 3일이 지나도록 열어 보지 않은 지원서는 미확인으로 셉니다.'}</div>
+  </div>`;
+}
 function jobCard(j){
   return `<div class="card clickable ${j.applied?'is-applied':''}" onclick="openDetail('jobDetail', ${j.id}, 'search')">
     <div class="card-top">
@@ -1303,7 +1314,7 @@ function jobCard(j){
       <span class="im">${I.wallet}<b>${esc(j.rate)}</b></span>
       <span class="im">${I.clockSm}${esc(j.period)}</span>
       ${state.role==='freelancer' ? applicantBadge(j.applicantCount) : ''}
-      ${state.role==='company' ? `<span class="im">${I.eyeSm}<b>${j.viewCount||0}</b>회 조회</span><span class="im">${I.usersSm}<b>${j.applicantCount||0}</b>명 지원</span>` : ''}
+      ${state.role==='company' ? `<span class="im">${I.eyeSm}<b>${j.viewCount||0}</b>회 조회</span><span class="im">${I.usersSm}<b>${j.applicantCount||0}</b>명 지원</span>${j.unviewedCount?`<span class="sbadge newapp" title="지원자 관리에서 아직 열어 보지 않은 검토중 지원서예요">확인 안 한 지원서 ${j.unviewedCount}건</span>`:''}` : ''}
     </div>
     <div class="meta-row" style="margin-top:6px;">${j.status==='closed' ? '' : ddayBadge(j.d_day)}${ratingBadge(j.rating_avg, j.rating_count)}</div>
     ${state.role==='freelancer' && j.score!=null ? recoBreakdown(j.breakdown, j.score, '기업 평점', j.rating_avg, j.rating_count) : ''}
@@ -4157,11 +4168,12 @@ async function screenHome(){
   const talentsData = await apiFetch('/talents' + (recoData.job ? `?jobId=${recoData.job.id}` : ''));
   const jobs = jobsData.jobs;
   const applicantSum = jobs.reduce((a,j)=>a+(j.applicantCount||0),0);
+  const unviewedSum = jobs.reduce((a,j)=>a+(j.unviewedCount||0),0); // 확인 안 한 지원서(개선-024)
   return `${statusbar()}${header("오늘의 인재 추천",`${esc(company.name)} · 채용 대시보드`,{roleChip:true}, nc)}
   <div class="content">
     <div class="hero-stat">
       <div class="hs" onclick="go('jobs')"><div class="hs-num">${jobs.length}</div><div class="hs-lbl">등록 공고</div>${sparkline([1,2,1,2,jobs.length||1])}</div>
-      <div class="hs" onclick="go('allApplicants')"><div class="hs-num">${applicantSum}</div><div class="hs-lbl">지원자</div>${sparkline([1,1,2,3,applicantSum||1])}</div>
+      <div class="hs" onclick="go('allApplicants')"><div class="hs-num">${applicantSum}</div><div class="hs-lbl">지원자</div>${unviewedSum?`<div style="font-size:10.5px; font-weight:700; color:var(--danger); margin-top:3px;">확인 안 함 ${unviewedSum}건</div>`:''}${sparkline([1,1,2,3,applicantSum||1])}</div>
       <div class="hs" onclick="go('talent')"><div class="hs-num">${talentsData.talents.length}</div><div class="hs-lbl">인재풀</div>${sparkline([2,2,3,3,talentsData.talents.length||1])}</div>
     </div>
     ${talentsData.talents.length ? `
@@ -4290,6 +4302,7 @@ async function screenJobDetail(){
       <div class="kv-box"><div class="kv-lbl">지원마감</div><div class="kv-val">${j.status==='closed' ? `<span class="sbadge fail">${I.xCircle}마감됨</span>` : (ddayBadge(j.d_day) || esc(j.d_day))}</div></div>
       ${!isCompany?`<div class="kv-box"><div class="kv-lbl">지원 현황</div><div class="kv-val" style="font-size:12.5px;">${applicantBadge(j.applicantCount)}</div></div>`:''}
     </div>
+    ${responseStatsHtml(j.responseStats, isCompany)}
     ${(j.certs && j.certs.length) ? `
       <div class="section-label with-ic">${I.badgeCheck}요구 자격증</div>
       <div class="tag-row">${j.certs.map(c=>`<span class="tag">${esc(c)}</span>`).join('')}</div>` : ''}
