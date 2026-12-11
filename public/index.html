@@ -5535,7 +5535,7 @@ async function screenMypage(){
       <label class="switch"><input type="checkbox" ${pushOn?'checked':''} onchange="togglePush(this)"><span class="slider"></span></label>
     </div>
     ${pushBroken ? `<div class="list-item" onclick="repairPush()"><div class="li-l"><div class="li-icon">${I.gear}</div><div><div class="li-tt">알림이 안 오면 여기를 눌러주세요</div><div class="page-sub" style="margin-top:2px;">알림 기능을 처음부터 다시 설치해요</div></div></div>${I.chevR}</div>` : ''}
-    ${!pushOn && Notification.permission === 'denied' ? `<div class="reco-empty" style="margin-top:8px; text-align:left;">알림이 <b>차단</b>되어 있어요.<br>브라우저 주소창 왼쪽 자물쇠 → 알림 → 허용으로 바꿔주세요.</div>` : ''}` :
+    ${!pushOn && Notification.permission === 'denied' ? `<div class="reco-empty" style="margin-top:8px; text-align:left;">알림이 <b>차단</b>되어 있어요.<br>${isPlayStoreApp() ? '휴대폰 [설정] → [애플리케이션] → [김프리] → [알림]에서 알림 허용을 켜 주세요.' : '브라우저 주소창 왼쪽 자물쇠 → 알림 → 허용으로 바꿔주세요.'}</div>` : ''}` :
     (inAppBrowserName()
       ? `<div class="reco-empty" style="margin-top:8px; text-align:left;"><b>${esc(inAppBrowserName())}</b> 안의 브라우저에서는 앱 설치·푸시 알림을 쓸 수 없어요.<br>${isIOSDevice() ? 'Safari' : '크롬'}에서 열면 사용할 수 있어요.
           <button class="btn btn-primary" style="margin-top:10px;" onclick="openInExternalBrowser()">${isIOSDevice() ? 'Safari' : '크롬'}에서 열기</button></div>`
@@ -7607,6 +7607,11 @@ function urlBase64ToUint8Array(base64String){
   for(let i=0;i<raw.length;i++) arr[i] = raw.charCodeAt(i);
   return arr;
 }
+// 구글 플레이 앱(TWA)으로 열렸는지 기억해둡니다. 앱이 처음 띄울 때만 referrer가 'android-app://…'로 오므로 이 창(세션) 동안 기억합니다(크롬에서 따로 열면 해당 없음).
+// TWA에서는 알림 허용이 브라우저가 아니라 휴대폰의 '앱 알림 권한'을 따라가서, 안내 문구를 다르게 보여줘야 합니다.
+try{ if(/^android-app:\/\/kr\.co\.kimfree\.app/.test(document.referrer || '')) sessionStorage.setItem('kimfree_twa', '1'); }catch(e){}
+function isPlayStoreApp(){ try{ return sessionStorage.getItem('kimfree_twa') === '1'; }catch(e){ return false; } }
+const TWA_PUSH_GUIDE = '휴대폰의 김프리 앱 알림 권한이 꺼져 있어요.\n\n휴대폰 [설정] → [애플리케이션] → [김프리] → [알림]에서 알림 허용을 켠 뒤, 앱을 다시 열고 스위치를 켜 주세요.';
 function pushSupported(){
   return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 }
@@ -7629,6 +7634,11 @@ async function enablePush(opts){
   }
   try{
     const permission = await Notification.requestPermission();
+    if(permission !== 'granted' && isPlayStoreApp()){
+      // 플레이 스토어 앱은 휴대폰의 앱 알림 권한을 따릅니다. 꺼져 있으면 허용 창 없이 바로 거절됩니다.
+      if(!silent) showConfirm(TWA_PUSH_GUIDE, () => {}, {okText:'알겠어요'});
+      return false;
+    }
     if(permission === 'default'){
       // 허용 창이 뜨지 않거나 허용이 저장되지 않은 경우입니다(예전 주소로 설치한 홈 화면 아이콘 등).
       if(!silent) showConfirm('이 화면에서는 알림 허용이 저장되지 않아요.\n\n홈 화면의 예전 김프리 아이콘을 지우고, 크롬에서 kimfree.co.kr을 열어 [홈 화면에 추가]한 새 아이콘으로 알림을 켜 주세요.', () => {}, {okText:'알겠어요'});
