@@ -5976,9 +5976,61 @@ function buildChannelLink(){
   document.getElementById('lb-result').textContent = url;
   copyText(url, '링크를 복사했어요');
 }
+// ── 마케팅비와 CAC(고객 획득 비용) ──
+let cacMonths = 6;
+function setCacMonths(m){ cacMonths = m; render(); }
+const SPEND_TARGETS = { company: '기업 유치', freelancer: '프리랜서 유치', all: '공통' };
+const spendChannelLabel = (k) => k === 'etc' ? '기타·공통(채널 없음)' : sourceLabel(k);
+const fmtCacWon = (n) => n === null || n === undefined ? '-' : `${Number(n).toLocaleString('ko-KR')}원`;
+function kstThisMonth(){ return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 7); }
+async function saveMarketingSpend(){
+  const val = (id) => (document.getElementById(id) || {}).value || '';
+  try{
+    await apiFetch('/admin/marketing-spend', { method:'POST', body:{ month: val('ms-month'), target: val('ms-target'), channel: val('ms-channel'), amount: val('ms-amount'), memo: val('ms-memo') } });
+    toast('마케팅비를 기록했어요');
+    render();
+  }catch(e){ toast(e.message); }
+}
+function deleteMarketingSpend(id){
+  showConfirm('이 마케팅비 기록을 지울까요?', async () => {
+    try{ await apiFetch('/admin/marketing-spend/' + id, { method:'DELETE' }); toast('지웠어요'); render(); }catch(e){ toast(e.message); }
+  });
+}
+function cacSectionHtml(c){
+  if(!c) return '';
+  const t = c.totals;
+  const chOpts = Object.keys(SOURCE_LABELS).filter(k => k && !['referral','jobpage','proxy'].includes(k)).concat(['etc']);
+  return `<div class="section-label with-ic">${I.megaphone}마케팅비와 CAC (고객 획득 비용)</div>
+    <div class="chip-row">${[[3,'3개월'],[6,'6개월'],[12,'12개월']].map(([m,l])=>`<div class="chip ${m===cacMonths?'active':''}" onclick="setCacMonths(${m})">${l}</div>`).join('')}</div>
+    <div class="hero-stat" style="margin-top:10px;">
+      <div class="hs"><div class="hs-num" style="font-size:17px;">${fmtCacWon(t.cac.company)}</div><div class="hs-lbl">기업 CAC (${t.signups.company}곳)</div></div>
+      <div class="hs"><div class="hs-num" style="font-size:17px;">${fmtCacWon(t.cac.freelancer)}</div><div class="hs-lbl">프리랜서 CAC (${t.signups.freelancer}명)</div></div>
+      <div class="hs"><div class="hs-num" style="font-size:17px;">${fmtCacWon(t.cac.total)}</div><div class="hs-lbl">전체 CAC · 지출 ${fmtCacWon(t.spend.total)}</div></div>
+    </div>
+    <table class="stat-table" style="margin-top:8px;"><thead><tr><th>월</th><th class="num">지출</th><th class="num">가입(기업·프리)</th><th class="num">전체 CAC</th></tr></thead>
+      <tbody>${c.byMonth.map(m=>`<tr><td>${esc(m.month.replace('-', '.'))}</td><td class="num">${fmtCacWon(m.spend.total)}</td><td class="num">${m.signups.company}·${m.signups.freelancer}</td><td class="num"><b>${fmtCacWon(m.cac.total)}</b></td></tr>`).join('')}</tbody></table>
+    ${c.byChannel.length ? `<table class="stat-table" style="margin-top:8px;"><thead><tr><th>채널</th><th class="num">지출</th><th class="num">가입</th><th class="num">CAC</th></tr></thead>
+      <tbody>${c.byChannel.map(x=>`<tr><td>${esc(spendChannelLabel(x.channel))}</td><td class="num">${fmtCacWon(x.spend)}</td><td class="num">${x.total}</td><td class="num"><b>${fmtCacWon(x.cac)}</b></td></tr>`).join('')}</tbody></table>` : ''}
+    <div class="page-sub" style="margin-top:6px; line-height:1.6;">CAC = 마케팅비 ÷ 신규 가입. 기업 CAC는 '기업 유치' 지출 ÷ 신규 기업, 프리랜서 CAC는 '프리랜서 유치' 지출 ÷ 신규 프리랜서, 전체 CAC는 공통 포함 모든 지출 ÷ 전체 가입이에요. 채널별 CAC는 그 채널 공유 링크로 가입한 회원만 세요. 관리자 계정과 아직 연결 전인 대리 등록 기업은 빼요.</div>
+    <div class="card" style="margin-top:10px;">
+      <div class="card-title" style="font-size:13.5px;">마케팅비 입력</div>
+      <div class="form-field"><label class="form-label">집행 월</label><input id="ms-month" type="month" class="form-input" value="${kstThisMonth()}"></div>
+      <div class="form-field"><label class="form-label">대상</label><select id="ms-target" class="form-input">${Object.entries(SPEND_TARGETS).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></div>
+      <div class="form-field"><label class="form-label">채널</label><select id="ms-channel" class="form-input">${chOpts.map(k=>`<option value="${k}">${esc(spendChannelLabel(k))}</option>`).join('')}</select></div>
+      <div class="form-field"><label class="form-label">금액 (원)</label><input id="ms-amount" class="form-input" inputmode="numeric" placeholder="예: 300000"></div>
+      <div class="form-field"><label class="form-label">메모 <span style="font-weight:400; color:var(--slate-light);">(선택)</span></label><input id="ms-memo" class="form-input" maxlength="200" placeholder="예: 네이버 검색광고 12월분"></div>
+      <button class="btn btn-primary" onclick="saveMarketingSpend()">기록하기</button>
+    </div>
+    ${c.spends.length ? `<div class="card" style="margin-top:8px;">${c.spends.map(x=>`
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 0; border-bottom:1px solid var(--line, #eee);">
+        <div style="min-width:0;"><div style="font-weight:700; font-size:13.5px;">${esc(x.month.replace('-', '.'))} · ${esc(spendChannelLabel(x.channel))} · ${fmtCacWon(x.amount)}</div>
+          <div class="page-sub" style="margin-top:2px;">${SPEND_TARGETS[x.target] || ''}${x.memo ? ' · ' + esc(x.memo) : ''}</div></div>
+        <button class="btn btn-outline" style="width:auto; padding:4px 10px; font-size:12px;" onclick="deleteMarketingSpend(${Number(x.id)})">삭제</button>
+      </div>`).join('')}</div>` : `<div class="reco-empty" style="margin-top:8px;">아직 입력한 마케팅비가 없어요. 광고비·스폰서비를 쓰면 월별로 입력하세요.</div>`}`;
+}
 async function screenAdminSignupStats(){
   if(!state.isAdmin){ go('mypage'); return ''; }
-  const s = await apiFetch('/admin/signup-stats?days=' + adminStatsDays);
+  const [s, cac] = await Promise.all([apiFetch('/admin/signup-stats?days=' + adminStatsDays), apiFetch('/admin/cac?months=' + cacMonths).catch(() => null)]);
   const periods = [[7,'7일'],[30,'30일'],[90,'90일'],[3650,'전체']];
   const row = (label, r) => `<tr><td>${esc(label)}</td><td class="num"><b>${r.total}</b></td><td class="num">${r.freelancer||0}</td><td class="num">${r.company||0}</td></tr>`;
   const table = (rows, labelFn) => rows.length
@@ -5999,6 +6051,7 @@ async function screenAdminSignupStats(){
     ${table(s.bySource, sourceLabel)}
     ${(s.proxyCompanies||[]).length ? `<div class="page-sub" style="margin:8px 2px 0; line-height:1.7;"><b>관리자 대리 등록(기업)</b>: ${s.proxyCompanies.map(c=>`${esc(c.name)}${c.contactPerson?` (${esc(c.contactPerson)})`:''} · ${c.claimPending?'계정 연결 전':'기업 연결됨'}`).join(' / ')} <span onclick="go('adminProxyJobs')" style="text-decoration:underline; cursor:pointer;">대리 등록 화면 ›</span></div>` : ''}
     ${s.byCampaign.length ? `<div class="section-label with-ic">${I.megaphone}캠페인별 가입</div>${table(s.byCampaign, k=>{ const [src, camp] = k.split('/'); return `${sourceLabel(src)} · ${camp}`; })}` : ''}
+    ${cacSectionHtml(cac)}
     <div class="section-label with-ic">${I.gift}초대왕 TOP 10</div>
     ${s.topReferrers.length ? s.topReferrers.map((r,i)=>`
       <div class="list-item" style="cursor:default;"><div class="li-l"><div class="li-icon" style="font-weight:800;">${i+1}</div>

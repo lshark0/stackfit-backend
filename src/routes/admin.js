@@ -9,6 +9,7 @@ const ai = require('../ai');
 const { listSecurityEvents } = require('../securityLog');
 const { computePerformance } = require('../performance');
 const { computeActivity } = require('../activity');
+const { computeCac, parseSpend } = require('../cac');
 const proposalQuota = require('../proposalQuota');
 const techSimilarity = require('../techSimilarity');
 
@@ -191,6 +192,25 @@ router.put('/settings/proposal-limit', requireAuth, requireAdmin, async (req, re
   }
   await proposalQuota.setLimit(n);
   res.json({ limit: n });
+});
+
+// CAC(고객 획득 비용): 월별·채널별 마케팅비와 신규 가입으로 계산합니다(src/cac.js).
+router.get('/cac', requireAuth, requireAdmin, async (req, res) => {
+  const months = [3, 6, 12].includes(Number(req.query.months)) ? Number(req.query.months) : 6;
+  res.json(await computeCac(months));
+});
+router.post('/marketing-spend', requireAuth, requireAdmin, async (req, res) => {
+  const v = parseSpend(req.body);
+  if (v.error) return res.status(400).json({ error: v.error });
+  const r = await run('INSERT INTO marketing_spend (month, channel, target, amount, memo) VALUES (?, ?, ?, ?, ?)', [v.month, v.channel, v.target, v.amount, v.memo]);
+  res.status(201).json({ id: r.lastInsertRowid, ...v });
+});
+router.delete('/marketing-spend/:id', requireAuth, requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: '잘못된 요청이에요.' });
+  const r = await run('DELETE FROM marketing_spend WHERE id = ?', [id]);
+  if (!r.changes) return res.status(404).json({ error: '이미 지워진 기록이에요.' });
+  res.json({ ok: true });
 });
 
 router.get('/signup-stats', requireAuth, requireAdmin, async (req, res) => {

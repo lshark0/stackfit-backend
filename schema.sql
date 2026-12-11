@@ -429,6 +429,20 @@ CREATE TABLE IF NOT EXISTS user_activity_days (
 );
 CREATE INDEX IF NOT EXISTS idx_user_activity_day ON user_activity_days(day);
 
+-- 마케팅비 기록(CAC 계산용): 관리자가 월·채널·대상별로 쓴 돈을 입력합니다.
+-- channel은 가입 경로(signup_source) 값과 같게 씁니다(예: naver_ads). 채널이 특정되지 않는 비용은 'etc'.
+-- target: company(기업 유치) / freelancer(프리랜서 유치) / all(공통)
+CREATE TABLE IF NOT EXISTS marketing_spend (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  month      TEXT NOT NULL,                -- 'YYYY-MM' (한국 시간 기준 집행 월)
+  channel    TEXT NOT NULL,
+  target     TEXT NOT NULL DEFAULT 'all',
+  amount     INTEGER NOT NULL,             -- 원
+  memo       TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_marketing_spend_month ON marketing_spend(month);
+
 -- [개선-013] AI 유사 기술 판정: 기술 이름 쌍(정규화해 정렬한 pair_key)마다 한 번만 판정해 저장합니다.
 -- verdict: same(같은 기술) / similar(비슷한 계열, 추천 점수 절반 인정) / different. source: ai / admin(관리자가 고침)
 CREATE TABLE IF NOT EXISTS tech_similarity (
