@@ -8,6 +8,7 @@ const { signedFileUrl } = require('../fileAccess');
 const ai = require('../ai');
 const { listSecurityEvents } = require('../securityLog');
 const { computePerformance } = require('../performance');
+const { computeActivity } = require('../activity');
 const proposalQuota = require('../proposalQuota');
 const techSimilarity = require('../techSimilarity');
 
@@ -165,7 +166,8 @@ const toKstDate = (v) => {
 // 성과 지표: 매칭 퍼널·소요 시간·추천 점수별 성사율·재이용률·분야별 성과 (days=7/30/90/365/3650=전체)
 router.get('/performance', requireAuth, requireAdmin, async (req, res) => {
   const days = [7, 30, 90, 365, 3650].includes(Number(req.query.days)) ? Number(req.query.days) : 90;
-  res.json(await computePerformance(days));
+  const [perf, activity] = await Promise.all([computePerformance(days), computeActivity()]);
+  res.json({ ...perf, activity });
 });
 
 // 무료 회원 월간 제안 횟수 한도 (0 = 제한 없음) + 이번 달 사용 현황

@@ -6253,6 +6253,21 @@ async function screenAdminPerformance(){
       <div class="hs"><div class="hs-num">${d2.main}</div><div class="hs-lbl">첫 접촉 → 계약</div></div>
     </div>
 
+    ${(() => {
+      const a = p.activity;
+      if(!a) return '';
+      return `<div class="section-label with-ic">${I.talent}활성 사용자 (MAU)</div>
+      <div class="hero-stat">
+        <div class="hs"><div class="hs-num">${a.mau}</div><div class="hs-lbl">최근 30일 MAU</div></div>
+        <div class="hs"><div class="hs-num">${a.dau}</div><div class="hs-lbl">오늘 DAU</div></div>
+        <div class="hs"><div class="hs-num">${fmtPct(a.activeRate)}</div><div class="hs-lbl">활성 비율 (${a.mau}/${a.members})</div></div>
+      </div>
+      <div class="page-sub" style="margin-top:6px;">최근 30일: 기업 <b>${a.byRole.company}</b> · 프리랜서 <b>${a.byRole.freelancer}</b></div>
+      <table class="stat-table" style="margin-top:8px;"><thead><tr><th>월</th><th class="num">기업</th><th class="num">프리랜서</th><th class="num">합계</th></tr></thead>
+        <tbody>${a.monthly.map(m=>{ const pre = !a.since || m.month < a.since.slice(0,7); return `<tr><td>${esc(m.month.replace('-', '.'))}</td><td class="num">${pre?'-':m.company}</td><td class="num">${pre?'-':m.freelancer}</td><td class="num"><b>${pre?'-':m.total}</b></td></tr>`; }).join('')}</tbody></table>
+      <div class="page-sub" style="margin-top:6px; line-height:1.6;">MAU는 기간 안에 한 번 이상 앱을 쓴(로그인 상태로 화면을 연) 회원 수예요. 관리자 계정은 빼고, 위의 기간 선택과 관계없이 계산해요.${a.since ? ` 기록 시작일 ${esc(a.since)} (그 전 달은 '-'로 표시).` : ' 아직 기록이 없어요. 오늘부터 쌓여요.'}</div>`;
+    })()}
+
     <div class="section-label with-ic">${I.layers}매칭 퍼널</div>
     <div class="card">
       ${steps.map(([l,v])=>`<div class="pf-row"><span class="pf-l">${l}</span><span class="pf-bar"><i style="width:${Math.max(v ? 3 : 0, Math.round(v / max * 100))}%"></i></span><b class="pf-v">${v}</b></div>`).join('')}

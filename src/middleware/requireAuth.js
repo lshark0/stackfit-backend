@@ -10,6 +10,7 @@ function requireAuth(req, res, next) {
   require('../tokenRevocation').isTokenActive(payload).then((ok) => {
     if (!ok) return res.status(401).json({ error: '로그인이 만료됐어요. 다시 로그인해 주세요.', code: 'TOKEN_REVOKED' });
     req.user = payload; // { id, role, email }
+    require('../activity').recordActivity(payload); // 활성 사용자(MAU) 집계 — 하루 한 번만 기록
     next();
   }, next);
 }

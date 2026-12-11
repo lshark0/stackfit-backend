@@ -420,6 +420,15 @@ CREATE TABLE IF NOT EXISTS proposal_sends (
 );
 CREATE INDEX IF NOT EXISTS idx_proposal_sends_company ON proposal_sends(company_id, created_at);
 
+-- 활성 사용자(MAU·DAU) 집계: 회원이 앱을 쓴 날(한국 시간)을 하루 한 줄만 기록합니다. 관리자 계정은 기록하지 않습니다.
+CREATE TABLE IF NOT EXISTS user_activity_days (
+  user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day      TEXT NOT NULL,                 -- 'YYYY-MM-DD' (한국 시간)
+  role     TEXT NOT NULL,                 -- freelancer / company
+  PRIMARY KEY (user_id, day)
+);
+CREATE INDEX IF NOT EXISTS idx_user_activity_day ON user_activity_days(day);
+
 -- [개선-013] AI 유사 기술 판정: 기술 이름 쌍(정규화해 정렬한 pair_key)마다 한 번만 판정해 저장합니다.
 -- verdict: same(같은 기술) / similar(비슷한 계열, 추천 점수 절반 인정) / different. source: ai / admin(관리자가 고침)
 CREATE TABLE IF NOT EXISTS tech_similarity (
