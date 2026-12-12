@@ -22,7 +22,7 @@ async function initPush() {
     }
 
     webpush.setVapidDetails(
-      process.env.PUSH_CONTACT || 'mailto:lshark4541@gmail.com',
+      process.env.PUSH_CONTACT || 'mailto:help@kimfree.co.kr',
       vapid.publicKey,
       vapid.privateKey
     );
