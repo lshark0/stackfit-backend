@@ -74,7 +74,7 @@ TWA가 주소창 없이 전체화면으로 열리려면, 웹사이트가 "이 �
 | 아이콘 | 512×512 PNG (`public/icons/icon-512.png`) |
 | 그래픽 이미지 | 1024×500 PNG (배너) |
 | 스크린샷 | 휴대폰 2~8장 (홈 추천, 공고 상세, 인재 상세, 채팅, 프로젝트 관리 권장) |
-| 연락처 이메일 | lshark4541@gmail.com |
+| 연락처 이메일 | help@kimfree.co.kr (전화 +82 70-8983-6425, 웹사이트 https://kimfree.co.kr) |
 | 개인정보처리방침 | `https://kimfree.co.kr/privacy.html` |
 
 자세한 설명 예시 첫 문단:
