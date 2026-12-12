@@ -7326,6 +7326,14 @@ async function applyAiFill(){
   toast(`반영했어요${added ? ` (수행 프로젝트 ${added}건 추가)` : ''}. 확인 후 저장하기를 눌러주세요`);
 }
 
+// 경력기술서 양식이 없는 회원을 위한 김프리 샘플 양식(Word, 빈 양식)
+const CAREER_SAMPLE_URL = '/samples/kimfree_career_sample.docx';
+function careerSampleHtml(){
+  return `<div class="page-sub" style="margin-top:8px; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+    <span>경력기술서 양식이 없으면 김프리 양식을 받아 작성해 보세요.</span>
+    <a href="${CAREER_SAMPLE_URL}" download="김프리_경력기술서_양식.docx" class="btn btn-outline" style="width:auto; padding:7px 12px; font-size:12px;">📝 양식 받기 (Word)</a>
+  </div>`;
+}
 function resumeSectionHtml(resumeUrl, resumeName){
   return resumeUrl ? `
     <div class="card" style="margin-bottom:0; display:flex; align-items:center; justify-content:space-between; gap:10px;">
@@ -7337,12 +7345,14 @@ function resumeSectionHtml(resumeUrl, resumeName){
       </div>
     </div>
     <div class="add-tag-row" style="margin-top:8px;"><label class="btn btn-ghost" style="width:auto; padding:10px 14px; font-size:12.5px;">다른 파일로 교체<input type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.hwp" style="display:none;" onchange="uploadResume(this)"></label></div>
+    ${careerSampleHtml()}
     ${aiFillBoxHtml()}
   ` : `
     <label class="btn btn-outline" style="cursor:pointer;">파일 선택해서 업로드<input type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.hwp" style="display:none;" onchange="uploadResume(this)"></label>
     <div class="page-sub" style="margin-top:6px;">PDF, Word, PPT, 한글(HWP) · 최대 15MB</div>
     <div class="page-sub" style="margin-top:4px;">경력기술서는 내가 지원한 기업과 내가 제안을 수락한 기업만 열어 볼 수 있어요.</div>
     <div class="page-sub" style="margin-top:4px; color:var(--purple);">✨ 올리면 AI가 프로필을 자동으로 채워드려요</div>
+    ${careerSampleHtml()}
   `;
 }
 

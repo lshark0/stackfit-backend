@@ -341,6 +341,10 @@ app.get('/uploads/:filename', async (req, res) => {
 });
 app.use(express.static(path.join(__dirname, 'public'), {
   setHeaders: (res, filePath) => {
+    // 경력기술서 샘플 양식은 한글 파일 이름으로 내려받게 합니다(앱·브라우저마다 download 속성을 무시하는 경우 대비).
+    if (filePath.endsWith('kimfree_career_sample.docx')) {
+      res.setHeader('Content-Disposition', `attachment; filename="kimfree_career_sample.docx"; filename*=UTF-8''${encodeURIComponent('김프리_경력기술서_양식.docx')}`);
+    }
     // HTML과 서비스워커는 절대 캐시되면 안 됩니다.
     // (통신사 프록시/브라우저가 예전 버전을 계속 보여주는 문제 방지.
     //  특히 서비스워커가 낡은 채로 남으면 푸시 알림 같은 새 기능이 아예 동작하지 않습니다.)
