@@ -341,9 +341,11 @@ app.get('/uploads/:filename', async (req, res) => {
 });
 app.use(express.static(path.join(__dirname, 'public'), {
   setHeaders: (res, filePath) => {
-    // 경력기술서 샘플 양식은 한글 파일 이름으로 내려받게 합니다(앱·브라우저마다 download 속성을 무시하는 경우 대비).
-    if (filePath.endsWith('kimfree_career_sample.docx')) {
-      res.setHeader('Content-Disposition', `attachment; filename="kimfree_career_sample.docx"; filename*=UTF-8''${encodeURIComponent('김프리_경력기술서_양식.docx')}`);
+    // 경력기술서·공고 등록 샘플 양식은 한글 파일 이름으로 내려받게 합니다(앱·브라우저마다 download 속성을 무시하는 경우 대비).
+    const SAMPLE_NAMES = { 'kimfree_career_sample.docx': '김프리_경력기술서_양식.docx', 'kimfree_job_sample.docx': '김프리_공고등록_양식.docx' };
+    const sampleFile = Object.keys(SAMPLE_NAMES).find((f) => filePath.endsWith(f));
+    if (sampleFile) {
+      res.setHeader('Content-Disposition', `attachment; filename="${sampleFile}"; filename*=UTF-8''${encodeURIComponent(SAMPLE_NAMES[sampleFile])}`);
     }
     // HTML과 서비스워커는 절대 캐시되면 안 됩니다.
     // (통신사 프록시/브라우저가 예전 버전을 계속 보여주는 문제 방지.

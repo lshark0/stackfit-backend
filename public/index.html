@@ -7442,6 +7442,10 @@ function jobAiBoxHtml(isEdit){
       <label class="chip" style="flex:0 0 auto; cursor:pointer;">파일 선택<input id="pj-ai-file" type="file" accept=".pdf,.docx,.pptx" style="display:none" onchange="jobAiFileChanged(this)"></label>
       <span id="pj-ai-file-name" class="page-sub" style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">선택한 파일 없음 (PDF·Word·PPT, 10MB 이하)</span>
     </div>
+    <div class="page-sub" style="margin-top:8px; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+      <span>정리된 요청서가 없으면 김프리 양식에 적어 올려 보세요.</span>
+      <a href="/samples/kimfree_job_sample.docx" download="김프리_공고등록_양식.docx" class="btn btn-outline" style="width:auto; padding:7px 12px; font-size:12px;">📝 공고 양식 받기 (Word)</a>
+    </div>
     <button class="btn btn-primary" id="jobAiBtn" style="margin-top:10px;" onclick="aiFillJob()">AI로 자동 채우기</button>
     <div id="jobAiResult"></div>
   </div>`;
