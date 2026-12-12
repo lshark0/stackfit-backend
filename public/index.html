@@ -1193,7 +1193,7 @@ function header(title, sub, opts={}, nc=0){
     : `<div class="back-row"><div class="back-btn" onclick="openDrawer()">${I.menu}</div><div><div class="page-title">${title}</div>${sub?`<div class="page-sub">${sub}</div>`:''}</div></div>`}
     <div style="display:flex; gap:8px; align-items:center;">
       ${opts.roleChip? `<div class="role-chip"><span class="dot"></span>${state.role==='freelancer'?'프리랜서':'기업'}</div>`:''}
-      ${opts.invite ? `<button type="button" class="icon-btn" onclick="go('invite')" title="친구 초대" aria-label="친구 초대" style="color:var(--amber-deep); padding:0;">${I.gift}</button>`:''}
+      ${opts.invite ? `<button type="button" class="icon-btn" onclick="go('invite')" title="친구 초대" aria-label="친구 초대" style="color:var(--amber-deep); padding:0; font-size:12px; font-weight:800; letter-spacing:-0.2px; font-family:inherit;">초대</button>`:''}
       ${opts.bell!==false ? `<div class="icon-btn" onclick="go('alerts')">${I.bell}${nc>0?`<span class="badge">${nc}</span>`:''}</div>`:''}
     </div>
   </div></div>`;
