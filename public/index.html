@@ -1196,6 +1196,11 @@ function header(title, sub, opts={}, nc=0){
   </div></div>`;
 }
 
+// 내 경력 검증 배지(본인 화면용): 기업이 보는 인재 카드와 같은 모양으로 보여줍니다.
+function myCareerBadge(profile){
+  return Number(profile && profile.verified) === 1
+    ? `<span class="sbadge verified" title="관리자가 경력 증빙 서류를 확인했어요">${I.verified}경력 검증</span>` : '';
+}
 /* ---------------- Card templates ---------------- */
 function ddayBadge(dday){
   if(!dday) return '';
@@ -4112,6 +4117,9 @@ async function screenHome(){
             <div class="li"><span class="dot" style="background:var(--amber);"></span>작성 완료 ${profile.completion}%</div>
             <div class="li"><span class="dot" style="background:var(--paper-dim); border:1px solid var(--line);"></span>남은 항목 ${100-profile.completion}%</div>
             <div class="li" style="color:var(--amber-deep); font-weight:700;">탭해서 채우기 →</div>
+            ${Number(profile.verified)===1
+              ? `<div class="li" style="margin-top:2px;">${myCareerBadge(profile)}</div>`
+              : `<div class="li" style="color:var(--slate); font-weight:700;" onclick="event.stopPropagation(); go('careerVerify')">${I.verified}경력 검증 배지 받기 →</div>`}
           </div>
         </div>
       </div>
@@ -5480,7 +5488,8 @@ async function screenMypage(){
   <div class="content">
     <div class="mypage-head">
       ${autoAvatar(profile.name, 64)}
-      <div><div class="card-title">${esc(profile.name)}</div><div class="card-org">${isCompany?esc([profile.contact_person, profile.contact_position].filter(Boolean).join(' · ')):esc([profile.role_title, profile.years].filter(Boolean).join(' · '))}</div></div>
+      <div><div class="card-title">${esc(profile.name)}</div><div class="card-org">${isCompany?esc([profile.contact_person, profile.contact_position].filter(Boolean).join(' · ')):esc([profile.role_title, profile.years].filter(Boolean).join(' · '))}</div>
+        ${!isCompany && Number(profile.verified)===1 ? `<div style="margin-top:6px; display:flex; gap:5px; flex-wrap:wrap;">${myCareerBadge(profile)}</div>` : ''}</div>
     </div>
     ${!isCompany?`<div class="banner light" onclick="go('profileEdit')"><div class="banner-eyebrow">Profile</div><div class="banner-title">프로필 완성도 ${profile.completion}%</div><div class="profile-bar"><div class="profile-bar-fill" style="width:${profile.completion}%"></div></div></div>`:''}
     <div class="section-label with-ic">${I.user}계정</div>
@@ -7098,6 +7107,7 @@ async function screenProfileEdit(){
   return `${statusbar()}
   <div class="app-header"><div class="back-row"><div class="back-btn" onclick="applyConfirmReturnJobId=null; profileNudgeActive=false; go('mypage')">${I.back}</div><div class="page-title">프로필 수정</div></div></div>
   <div class="content">
+    ${Number(server.verified)===1 ? `<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">${myCareerBadge(server)}<span class="page-sub">기업이 보는 내 프로필·추천 카드·지원서에 표시 중이에요</span></div>` : ''}
     ${pendingApplyJobId ? `
     <div class="reco-empty" style="text-align:left; border-color:var(--amber); background:#FDF6E9;">
       <b style="color:var(--ink);">지원하려면 아래 항목을 채워주세요</b>
