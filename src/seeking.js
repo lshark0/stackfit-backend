@@ -49,7 +49,7 @@ async function checkSeekingExpiryReminders() {
     await run('UPDATE freelancer_profiles SET seeking_remind_at = ? WHERE user_id = ?', [new Date().toISOString().slice(0, 19).replace('T', ' '), r.user_id]);
     const [, m, d] = String(r.seeking_until).split('-').map(Number);
     const title = "'찾는 중' 표시가 곧 꺼져요";
-    const body = `'지금 프로젝트 찾는 중' 표시가 ${m}/${d}까지예요. 아직 찾고 계시면 제안 설정에서 30일 연장해 주세요.`;
+    const body = `'지금 프로젝트 찾는 중' 표시가 ${m}월 ${d}일까지예요. 아직 찾고 계시면 제안 설정에서 30일 연장해 주세요.`;
     await addNotification(r.user_id, { tag: '찾는 중', title, body, link: 'proposalSettings' });
     pushTo(r.user_id, { kind: 'job', title, body, tag: `seeking-${r.user_id}`, link: 'proposalSettings' });
     sent += 1;
