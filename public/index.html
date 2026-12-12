@@ -1401,15 +1401,10 @@ async function showMatchReason(btn, jobId, talentId){
 }
 // 김프리에서 계약하고 기업이 완료를 확인한 프로젝트 수 배지(프리랜서가 직접 적는 수행 프로젝트와 구분)
 // 'YYYY-MM-DD' → '2027년 1월 12일' (1/12처럼 분수로 읽히지 않게)
-function fmtKoDate(ymd){
-  const [y, m, d] = String(ymd || '').slice(0, 10).split('-').map(Number);
-  return y && m && d ? `${y}년 ${m}월 ${d}일` : '';
-}
-// '지금 프로젝트 찾는 중' 배지(개선-021) — 프리랜서가 켜 둔 동안(최대 30일)만 보입니다.
+// '지금 프로젝트 찾는 중' 배지(개선-021) — 프리랜서가 켜 둔 동안 보입니다(기간 제한 없음).
 function seekingBadge(t){
   if(!t || !t.seeking) return '';
-  const u = t.seeking_until ? String(t.seeking_until).split('-').map(Number) : null;
-  return `<span class="sbadge seeking" title="프리랜서가 지금 새 프로젝트를 찾고 있어요${u?` (${fmtKoDate(t.seeking_until)}까지 표시)`:''}">${I.search.replace('width="16" height="16"', 'width="11" height="11"')}찾는 중</span>`;
+  return `<span class="sbadge seeking" title="프리랜서가 지금 새 프로젝트를 찾고 있어요">${I.search.replace('width="16" height="16"', 'width="11" height="11"')}찾는 중</span>`;
 }
 function kimfreeDoneBadge(n){
   return n>0 ? `<span class="sbadge kfdone" title="김프리에서 계약하고 기업이 완료를 확인한 프로젝트">${I.badgeCheck}김프리 완료 ${n}건</span>` : '';
@@ -5011,10 +5006,9 @@ async function screenProposalSettings(){
   const accepting = Number(p.accept_proposals ?? 1) === 1;
   const sharePhone = Number(p.share_phone) === 1;
   const shareEmail = Number(p.share_email) === 1;
-  // '지금 프로젝트 찾는 중'(개선-021): 기한이 오늘 이후면 켜진 상태
+  // '지금 프로젝트 찾는 중'(개선-021): 직접 끄거나 계약이 체결될 때까지 켜진 상태(기간 제한 없음)
   const todayStr = new Date(Date.now() + 9*3600*1000).toISOString().slice(0,10);
   const seekingOn = !!(p.seeking_until && String(p.seeking_until) >= todayStr);
-  const sk = seekingOn ? String(p.seeking_until).split('-').map(Number) : null;
   const row = (title, sub, checked, onchange, disabled) => `
     <div class="list-item" style="cursor:default; ${disabled?'opacity:.5;':''}">
       <div class="li-l"><div><div class="li-tt">${title}</div>${sub?`<div class="page-sub" style="margin-top:2px;">${sub}</div>`:''}</div></div>
@@ -5029,10 +5023,9 @@ async function screenProposalSettings(){
 
     <div class="section-label with-ic" style="margin-top:18px;">${I.search}지금 프로젝트 찾는 중</div>
     ${row('찾는 중 표시', seekingOn
-      ? `기업 인재풀·추천에 '찾는 중' 배지가 <b style="white-space:nowrap">${fmtKoDate(p.seeking_until)}까지</b> 보여요${(() => { const left = Math.round((Date.parse(String(p.seeking_until).slice(0,10)) - Date.parse(todayStr)) / 86400000); return left > 0 ? ` (${left}일 남음)` : ' (오늘이 마지막 날)'; })()}. 이 날짜가 지나거나 김프리에서 계약이 체결되면 자동으로 꺼져요.`
-      : '켜면 30일 동안 기업 인재풀·추천에 \'찾는 중\' 배지가 보이고, 기업이 \'찾는 중만\' 필터로 찾을 수 있어요. 추천 점수는 바뀌지 않아요.',
+      ? `기업 인재풀·추천에 '찾는 중' 배지가 보이고 있어요. 기간 제한 없이 <b>직접 끄거나 김프리에서 계약이 체결될 때까지</b> 계속 보여요.`
+      : '켜면 기업 인재풀·추천에 \'찾는 중\' 배지가 보이고, 기업이 \'찾는 중만\' 필터로 찾을 수 있어요. 기간 제한 없이 직접 끄거나 계약이 체결될 때까지 유지돼요. 추천 점수는 바뀌지 않아요.',
       seekingOn, "setSeekingSetting(this.checked, this)")}
-    ${seekingOn ? `<div style="margin:6px 0 0; text-align:right;"><button class="btn btn-ghost" style="width:auto; padding:6px 12px; font-size:12px;" onclick="setSeekingSetting(true, this, true)">오늘부터 30일 연장</button></div>` : ''}
 
     <div class="section-label with-ic" style="margin-top:18px;">${I.bell || I.sent}새 공고 알림</div>
     ${row('내 기술에 맞는 새 공고 알림', '기술이 맞는 공고나 관심 기업의 공고가 올라오면 알려드려요 (하루 최대 5건)', Number(p.job_alerts ?? 1) === 1, "setProposalSetting('job_alerts', this.checked, this)")}
@@ -5056,13 +5049,11 @@ async function screenProposalSettings(){
     <div style="height:20px;"></div>
   </div>${tabbar('mypage')}`;
 }
-async function setSeekingSetting(on, el, extend){
+async function setSeekingSetting(on, el){
   if(el) el.disabled = true;
   try{
     const r = await apiFetch('/profile/seeking', {method:'PUT', body:{ on: !!on }});
-    if(r.seeking_until){
-      toast(extend ? `찾는 중 표시를 ${fmtKoDate(r.seeking_until)}까지 연장했어요` : `찾는 중 표시를 켰어요 (${fmtKoDate(r.seeking_until)}까지)`);
-    } else toast('찾는 중 표시를 껐어요');
+    toast(r.seeking_until ? '찾는 중 표시를 켰어요. 찾기가 끝나면 직접 꺼 주세요' : '찾는 중 표시를 껐어요');
   }catch(e){ toast(e.message); }
   render();
 }
