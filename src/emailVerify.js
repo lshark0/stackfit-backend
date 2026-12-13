@@ -21,8 +21,17 @@ const needsEmailVerification = (user) =>
 // 링크 원문은 메일에만 있고, DB에는 해시만 둡니다(DB가 새도 링크를 만들 수 없게).
 const hashToken = (token) => crypto.createHash('sha256').update(String(token)).digest('hex');
 
+// 메일에 넣는 사이트 주소. PUBLIC_BASE_URL을 우선 쓰고, 없으면 김프리 주소일 때만 요청 주소를 씁니다.
+// 운영 서버에서 그 밖의 주소로 들어온 요청이면 대표 주소를 씁니다(로컬 시험은 요청 주소 그대로).
+const SITE_HOSTS = new Set(['kimfree.co.kr', 'www.kimfree.co.kr', 'stackfit-backend.onrender.com']);
+const DEFAULT_SITE_URL = 'https://kimfree.co.kr';
 function siteUrl(req) {
-  return process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('host')}`;
+  const env = String(process.env.PUBLIC_BASE_URL || '').trim().replace(/\/+$/, '');
+  if (env) return env;
+  const host = String(req.get('host') || '').toLowerCase();
+  const isProd = process.env.NODE_ENV === 'production' || !!process.env.RENDER;
+  if (isProd && !SITE_HOSTS.has(host)) return DEFAULT_SITE_URL;
+  return `${isProd ? 'https' : req.protocol}://${host}`;
 }
 
 async function sendMail({ to, subject, html, text }) {
