@@ -409,6 +409,12 @@
   .ai-reason{margin-top:10px;}
   .ai-reason-btn{border:1px solid var(--purple-deep); background:transparent; color:var(--purple-deep); border-radius:999px; padding:6px 12px; font-size:12px; font-weight:700; cursor:pointer;}
   .ai-reason-btn:disabled{opacity:.6; cursor:default;}
+  /* [개선-025] 추천 공고 '관심 없음' */
+  .reco-dismiss{margin-top:8px; display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:12px; color:var(--slate);}
+  .reco-dismiss-btn{border:none; background:transparent; color:var(--slate); font-size:12px; padding:2px 0; text-decoration:underline; cursor:pointer;}
+  .reco-dismiss-chip{border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:999px; padding:5px 10px; font-size:12px; cursor:pointer;}
+  .reco-dismissed{padding:12px 14px; font-size:13px; color:var(--slate); background:var(--card); border:1px dashed var(--line); border-radius:14px; margin-bottom:10px;}
+  .reco-dismissed b{color:var(--ink); text-decoration:underline; cursor:pointer;}
   .ai-reason-text{margin-top:8px; padding:10px 12px; border-radius:10px; background:var(--purple-soft); color:var(--ink); font-size:12.5px; line-height:1.55;}
   .reco-reasons{display:flex; flex-wrap:wrap; gap:5px; margin-top:8px;}
   .reco-reason{font-size:11.5px; font-weight:600; color:var(--purple-deep); background:var(--purple-soft); border:1px solid transparent; padding:3px 8px; border-radius:999px;}
@@ -1382,7 +1388,39 @@ function recoJobCard(j){
     ${recoBreakdown(j.breakdown, j.score, '기업 평점', j.rating_avg, j.rating_count)}
     ${gauge(j)}
     ${aiReasonBox(j.id, 0)}
+    <div class="reco-dismiss" onclick="event.stopPropagation()"><button type="button" class="reco-dismiss-btn" onclick="askRecoDismiss(this, ${Number(j.id)})">관심 없음</button></div>
   </div>`;
+}
+// [개선-025] 추천 공고 '관심 없음': 이유를 고르면 추천에서 숨깁니다(기업에는 알리지 않음, 되돌리기 가능).
+const RECO_DISMISS_REASONS = [['stack','기술이 안 맞아요'],['location','지역·근무 형태'],['rate','단가'],['timing','투입 시기·기간'],['other','그 밖의 이유']];
+function askRecoDismiss(btn, jobId){
+  const box = btn.parentElement;
+  box.innerHTML = `<span>어떤 점이 안 맞나요?</span>` + RECO_DISMISS_REASONS.map(([k,l])=>
+    `<button type="button" class="reco-dismiss-chip" onclick="dismissReco(this, ${Number(jobId)}, '${k}')">${l}</button>`).join('');
+}
+async function dismissReco(btn, jobId, reason){
+  const card = btn.closest('.card');
+  btn.disabled = true;
+  try{
+    await apiFetch(`/recommend/jobs/${jobId}/dismiss`, {method:'POST', body:{reason}});
+    const html = card.outerHTML;
+    window.__recoUndo = window.__recoUndo || {};
+    window.__recoUndo[jobId] = html;
+    card.outerHTML = `<div class="reco-dismissed" data-reco-undo="${Number(jobId)}">추천에서 숨겼어요. 비슷한 공고가 덜 보이도록 참고할게요. <b onclick="undoRecoDismiss(${Number(jobId)})">되돌리기</b></div>`;
+  }catch(e){ btn.disabled = false; toast(e.message || '잠시 후 다시 시도해 주세요'); }
+}
+async function undoRecoDismiss(jobId){
+  try{
+    await apiFetch(`/recommend/jobs/${jobId}/dismiss`, {method:'DELETE'});
+    const el = document.querySelector(`[data-reco-undo="${Number(jobId)}"]`);
+    const html = (window.__recoUndo || {})[jobId];
+    if(el && html) el.outerHTML = html; else render();
+    toast('다시 추천에 보여요');
+  }catch(e){ toast(e.message || '잠시 후 다시 시도해 주세요'); }
+}
+async function showDismissedRecos(){
+  try{ await apiFetch('/recommend/jobs/dismissed', {method:'DELETE'}); toast('숨긴 추천을 다시 보여드려요'); render(); }
+  catch(e){ toast(e.message || '잠시 후 다시 시도해 주세요'); }
 }
 // [개선-012] 추천 카드의 'AI가 이유 설명' 버튼·결과 칸. 점수는 그대로이고 설명만 AI가 덧붙입니다(눌렀을 때만 호출).
 function aiReasonBox(jobId, talentId){
@@ -4153,6 +4191,7 @@ async function screenHome(){
         : (profile.completion >= 100
             ? `<div class="reco-empty">아직 조건에 맞는 새 프로젝트가 없어요.<br>이미 지원했거나 마감된 공고는 추천에서 빠져요.<br><b onclick="go('jobs')" style="color:var(--ink); text-decoration:underline; cursor:pointer;">전체 공고 보러 가기</b></div>`
             : `<div class="reco-empty">프로필에 기술스택·업무·등급을 채우면<br>딱 맞는 프로젝트를 추천해드려요.<br><b onclick="go('profileEdit')" style="color:var(--ink); text-decoration:underline; cursor:pointer;">프로필 채우러 가기</b></div>`)}
+      ${recoData.dismissedCount ? `<div class="reco-dismissed" style="margin-top:10px;">'관심 없음'으로 숨긴 추천 ${Number(recoData.dismissedCount)}건 · <b onclick="showDismissedRecos()">모두 다시 보기</b></div>` : ''}
       ${siteFooterHtml()}
     </div>${tabbar('home')}`;
   }

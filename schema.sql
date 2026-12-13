@@ -464,3 +464,13 @@ CREATE TABLE IF NOT EXISTS user_blocks (
   UNIQUE (blocker_id, blocked_id)
 );
 CREATE INDEX IF NOT EXISTS idx_user_blocks_blocked ON user_blocks(blocked_id);
+
+-- 추천 공고 '관심 없음'(개선-025): 프리랜서가 추천에서 숨긴 공고와 이유. 맞춤 추천·다음 프로젝트 추천에서 뺌(되돌리면 행 삭제)
+CREATE TABLE IF NOT EXISTS job_dismissals (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  job_id     INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  reason     TEXT NOT NULL DEFAULT 'other',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (user_id, job_id)
+);

@@ -156,12 +156,16 @@ async function recommendJobsForProfile(profile, limit = 5, excludeIds = null) {
   // 이미 지원했거나 마감된 공고는 추천에서 제외합니다.
   const applied = await all('SELECT job_id FROM applications WHERE freelancer_id = ?', [profile.user_id]);
   const appliedIds = new Set(applied.map((a) => a.job_id));
+  // [개선-025] 프리랜서가 '관심 없음'으로 숨긴 공고도 뺍니다.
+  const dismissed = await all('SELECT job_id FROM job_dismissals WHERE user_id = ?', [profile.user_id]);
+  const dismissedIds = new Set(dismissed.map((d) => Number(d.job_id)));
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
   return jobs
     .filter((j) => {
       if (appliedIds.has(j.id)) return false;
+      if (dismissedIds.has(Number(j.id))) return false;
       if (j.deadline) {
         const d = new Date(j.deadline + 'T00:00:00');
         if (!Number.isNaN(d.getTime()) && d < today) return false;
