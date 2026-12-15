@@ -2394,10 +2394,29 @@ async function duplicateJob(id){
 // 제안은 '어떤 공고인지'와 '무슨 말을 전할지'를 함께 담아야 하므로 별도 화면에서 작성합니다.
 function proposeTalent(userId){ proposeRehire = null; go('proposeForm', userId); }
 // '다시 함께 일하기': 완료 프로젝트 카드에서 같은 프리랜서에게 다시 제안합니다(지난 프로젝트를 함께 전달).
-let proposeRehire = null; // { projectId, title, userId }
-function rehireTalent(projectId, userId, title){
-  proposeRehire = { projectId, userId, title };
+let proposeRehire = null; // { projectId, title, userId, from }
+// from: 제안 화면에서 '뒤로'를 누르면 돌아갈 곳('projects' 또는 인재 상세 'talentDetail')
+function rehireTalent(projectId, userId, title, from){
+  proposeRehire = { projectId, userId, title, from: from || 'projects' };
   go('proposeForm', userId);
+}
+// 인재 상세(기업): 우리 회사와 김프리에서 함께 완료한 프로젝트 + '다시 함께 일하기' 버튼(개선-027)
+// 가장 최근 완료 건을 기준으로 제안하고, 이미 보낸 제안이 있으면 상태만 보여 줍니다.
+function workedWithUsHtml(t){
+  const list = t.worked_with_us || [];
+  if(!list.length) return '';
+  const last = list[0];
+  const label = { sent:'응답 대기', accepted:'수락', declined:'거절' };
+  const action = last.rehire !== 'none'
+    ? `<div class="page-sub" style="margin-top:10px;">🔁 "${esc(last.title)}" 건으로 다시 함께 일하기 제안을 보냈어요 · <b>${label[last.rehire]||''}</b> <a style="color:var(--cyan); cursor:pointer;" onclick="go('sentProposals')">보낸 제안 보기</a></div>`
+    : !t.accept_proposals
+      ? `<div class="page-sub" style="margin-top:10px;">이 프리랜서는 지금 제안을 받지 않고 있어요.</div>`
+      : `<button class="btn btn-outline" style="margin-top:10px; display:flex; align-items:center; justify-content:center; gap:7px;" onclick='rehireTalent(${last.id}, ${t.user_id}, ${esc(JSON.stringify(last.title))}, "talentDetail")'>🔁 다시 함께 일하기 제안</button>`;
+  return `<div class="card" style="margin-top:14px; border-color:var(--ink);">
+      <div class="card-title" style="font-size:14px;">🤝 우리 회사와 함께한 프로젝트 ${list.length}건</div>
+      ${list.map(p=>`<div class="meta-row" style="margin-top:6px;"><span>${I.badgeCheck}${esc(p.title)}</span>${p.completed_at?`<span>${esc(fmtDate(p.completed_at))} 완료</span>`:''}</div>`).join('')}
+      ${action}
+    </div>`;
 }
 // 완료 프로젝트 카드(기업)의 '다시 함께 일하기' 영역 — 진행 목록·보관함 공용
 function rehireHtml(p){
@@ -2425,7 +2444,7 @@ async function screenProposeForm(){
   const outOfQuota = !!(quota && quota.limit && quota.remaining <= 0);
 
   return `${statusbar()}
-  <div class="app-header"><div class="back-row"><div class="back-btn" onclick="${rehire ? `go('projects')` : `go('talentDetail', ${userId})`}">${I.back}</div><div class="page-title">${rehire ? '다시 함께 일하기' : '포지션 제안'}</div></div></div>
+  <div class="app-header"><div class="back-row"><div class="back-btn" onclick="${rehire && rehire.from !== 'talentDetail' ? `go('projects')` : `go('talentDetail', ${userId})`}">${I.back}</div><div class="page-title">${rehire ? '다시 함께 일하기' : '포지션 제안'}</div></div></div>
   <div class="content">
     ${rehire ? `<div class="reco-empty" style="text-align:left; margin-bottom:12px;">
       <b style="color:var(--ink);">🔁 지난 프로젝트 "${esc(rehire.title)}"를 함께한 분께 다시 제안해요</b>
@@ -2473,7 +2492,7 @@ async function sendProposal(userId){
     await apiFetch(`/talents/${userId}/propose`, {method:'POST', body:{ jobId, message, source: contactSourceFor('talentDetail', userId), rehireProjectId: rehire ? rehire.projectId : null }});
     proposeRehire = null;
     toast(rehire ? '다시 함께 일하기 제안을 보냈어요' : '제안을 보냈어요');
-    if(rehire) go('projects'); else go('talentDetail', userId);
+    if(rehire && rehire.from !== 'talentDetail') go('projects'); else go('talentDetail', userId);
   }catch(e){
     toast(e.message);
     if(e.code === 'PROPOSAL_LIMIT') render(); // 한도 안내가 보이도록 화면을 다시 그립니다
@@ -4448,6 +4467,7 @@ async function screenTalentDetail(){
         <div style="margin-top:6px;">${ratingBadge(t.rating_avg, t.rating_count)}</div>
       </div>
     </div>
+    ${workedWithUsHtml(t)}
     <div class="kv-grid">
       <div class="kv-box"><div class="kv-lbl">업무</div><div class="kv-val">${t.role_title ? dutyBadge(t.role_title) : '-'}</div></div>
       <div class="kv-box"><div class="kv-lbl">희망단가</div><div class="kv-val">${esc(t.rate)}</div></div>

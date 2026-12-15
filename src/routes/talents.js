@@ -249,6 +249,19 @@ router.get('/:userId', requireAuth, requireRole('company'), async (req, res) => 
     [freelancerId]
   );
 
+  // 우리 회사와 김프리에서 함께 완료한 프로젝트(최근 5건)와 '다시 함께 일하기' 제안 상태(개선-027)
+  const doneWithUs = await all(
+    "SELECT id, title, completed_at FROM projects WHERE company_id = ? AND freelancer_id = ? AND status = '완료' ORDER BY completed_at DESC, id DESC LIMIT 5",
+    [req.user.id, freelancerId]
+  );
+  const rehireRows = doneWithUs.length
+    ? await all('SELECT rehire_project_id, status FROM proposals WHERE company_id = ? AND freelancer_id = ? AND rehire_project_id IS NOT NULL ORDER BY id DESC', [req.user.id, freelancerId])
+    : [];
+  const workedWithUs = doneWithUs.map((p) => {
+    const r = rehireRows.find((x) => Number(x.rehire_project_id) === Number(p.id));
+    return { id: p.id, title: p.title, completed_at: p.completed_at, rehire: r ? r.status : 'none' };
+  });
+
   res.json({
     ...publicTalent(t),
     stack: JSON.parse(t.stack_json),
@@ -267,6 +280,7 @@ router.get('/:userId', requireAuth, requireRole('company'), async (req, res) => 
     kimfree_history: kimfreeHistory,
     kimfree_done: kimfreeHistory.length,
     ...rating,
+    worked_with_us: workedWithUs,
   });
 });
 
