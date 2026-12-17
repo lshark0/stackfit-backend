@@ -5074,7 +5074,8 @@ async function submitSupportInquiry(){
 
 /* ---- [프리랜서] 제안 설정 ---- */
 async function screenProposalSettings(){
-  const p = await apiFetch('/profile');
+  const [p, hc] = await Promise.all([apiFetch('/profile'), apiFetch('/profile/hidden-companies').catch(() => ({ max:10, companies:[] }))]);
+  const hidden = hc.companies || [];
   const accepting = Number(p.accept_proposals ?? 1) === 1;
   const sharePhone = Number(p.share_phone) === 1;
   const shareEmail = Number(p.share_email) === 1;
@@ -5105,6 +5106,22 @@ async function screenProposalSettings(){
     <div class="section-label with-ic" style="margin-top:18px;">${I.sparkle}AI 추천 이유 설명</div>
     ${row('기업의 AI 추천 이유 설명 허용', '기업이 추천 인재 카드에서 \'AI가 이유 설명\'을 누르면 내 프로필(이름·연락처 제외)로 AI가 공고와 맞는 이유를 설명해요. 끄면 기업에게 설명이 만들어지지 않아요.', Number(p.ai_reason ?? 1) === 1, "setProposalSetting('ai_reason', this.checked, this)")}
 
+    <div class="section-label with-ic" style="margin-top:18px;">${I.user}내 프로필을 보지 않을 기업</div>
+    <div class="page-sub" style="margin:-4px 0 8px;">지금 일하는 회사나 거래처처럼 구직 사실을 알리고 싶지 않은 기업을 등록하면, 그 기업의 인재풀·인재 추천·인재 상세에서 회원님이 보이지 않아요. 기업에는 알리지 않아요. (최대 ${Number(hc.max)||10}곳)</div>
+    ${hidden.map(h => `
+      <div class="list-item" style="cursor:default;">
+        <div class="li-l"><div><div class="li-tt">${esc(h.name || ('사업자등록번호 ' + h.biz_no))}</div>${h.biz_no && h.name?`<div class="page-sub" style="margin-top:2px;">사업자등록번호 ${esc(h.biz_no)}</div>`:''}</div></div>
+        <button class="btn btn-outline" style="width:auto; padding:5px 12px; font-size:12px;" onclick="removeHiddenCompany(${Number(h.id)}, this)">삭제</button>
+      </div>`).join('')}
+    ${hidden.length < (Number(hc.max)||10) ? `
+      <div style="display:flex; gap:6px; margin-top:8px; flex-wrap:wrap;">
+        <input class="form-input" id="hcName" maxlength="50" placeholder="회사명 (예: 김프리 주식회사)" style="flex:1 1 160px; min-width:0;">
+        <input class="form-input" id="hcBiz" maxlength="12" inputmode="numeric" placeholder="사업자등록번호 (선택)" style="flex:1 1 140px; min-width:0;">
+        <button class="btn btn-primary" style="width:auto; padding:8px 16px;" onclick="addHiddenCompany(this)">추가</button>
+      </div>
+      <div class="page-sub" style="margin-top:6px;">회사명은 (주)·주식회사·띄어쓰기를 빼고 비교해요. 사업자등록번호를 함께 넣으면 더 정확해요. 회원님이 먼저 지원했거나 함께한 프로젝트가 있는 기업에는 인재 상세가 계속 보여요.</div>`
+      : `<div class="page-sub" style="margin-top:6px;">최대 ${Number(hc.max)||10}곳까지 등록했어요. 다른 기업을 넣으려면 하나를 삭제해 주세요.</div>`}
+
     <div class="section-label with-ic" style="margin-top:18px;">${I.chat}제안받을 연락처</div>
     <div class="page-sub" style="margin:-4px 0 8px;">켜둔 연락처는 제안을 보내려는 기업이 프로필에서 볼 수 있어요.</div>
     ${row(`휴대폰 <span style="color:var(--danger); font-size:11px;">(필수)</span>`,
@@ -5120,6 +5137,25 @@ async function screenProposalSettings(){
     ${!accepting ? `<div class="page-sub" style="margin-top:10px;">제안 받기를 켜면 연락처 공개 여부를 선택할 수 있어요.</div>` : ''}
     <div style="height:20px;"></div>
   </div>${tabbar('mypage')}`;
+}
+async function addHiddenCompany(el){
+  const name = (document.getElementById('hcName')||{}).value || '';
+  const biz_no = (document.getElementById('hcBiz')||{}).value || '';
+  if(!name.trim() && !biz_no.trim()){ toast('회사명이나 사업자등록번호를 입력해 주세요'); return; }
+  if(el) el.disabled = true;
+  try{
+    await apiFetch('/profile/hidden-companies', {method:'POST', body:{ name, biz_no }});
+    toast('등록했어요. 이 기업에는 회원님 프로필이 보이지 않아요');
+  }catch(e){ toast(e.message); if(el) el.disabled = false; return; }
+  render();
+}
+async function removeHiddenCompany(id, el){
+  if(el) el.disabled = true;
+  try{
+    await apiFetch(`/profile/hidden-companies/${Number(id)}`, {method:'DELETE'});
+    toast('삭제했어요. 이 기업에도 다시 프로필이 보여요');
+  }catch(e){ toast(e.message); }
+  render();
 }
 async function setSeekingSetting(on, el){
   if(el) el.disabled = true;

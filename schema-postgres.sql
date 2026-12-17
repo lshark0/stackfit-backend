@@ -473,3 +473,16 @@ CREATE TABLE IF NOT EXISTS job_dismissals (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (user_id, job_id)
 );
+
+-- 내 프로필을 보지 않을 기업(개선-026): 프리랜서가 회사명·사업자번호로 미리 등록한 기업의 인재풀·추천·인재 상세에서 그 프리랜서를 뺌(기업에 알리지 않음)
+CREATE TABLE IF NOT EXISTS profile_hidden_companies (
+  id         SERIAL PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name       TEXT NOT NULL DEFAULT '',
+  name_key   TEXT NOT NULL DEFAULT '',   -- 법인 표기·공백·기호를 뺀 비교값
+  biz_no     TEXT NOT NULL DEFAULT '',   -- 숫자 10자리(없으면 빈 값)
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_profile_hidden_companies_user ON profile_hidden_companies(user_id);
+CREATE INDEX IF NOT EXISTS idx_profile_hidden_companies_key ON profile_hidden_companies(name_key);
+CREATE INDEX IF NOT EXISTS idx_profile_hidden_companies_biz ON profile_hidden_companies(biz_no);

@@ -15,6 +15,7 @@ const { verifyBusiness, saveBusiness, businessInfo } = require('../bizCheck');
 const { normalizeDate, normalizeRegions, parseRegions, PREF_WORK_TYPES } = require('../workConditions');
 
 const { setSeeking } = require('../seeking');
+const { MAX_HIDDEN, listHiddenCompanies, addHiddenCompany, removeHiddenCompany } = require('../hiddenCompanies');
 const router = express.Router();
 wrapAllRoutes(router);
 
@@ -176,6 +177,25 @@ router.put('/proposal-settings', requireAuth, requireRole('freelancer'), async (
 });
 
 // [프리랜서] '지금 프로젝트 찾는 중' 켜기·연장·끄기(개선-021) — 켜면 오늘부터 30일 유지
+// '내 프로필을 보지 않을 기업'(개선-026): 목록·등록·삭제. 등록한 기업에는 인재풀·추천·인재 상세에서 내가 보이지 않음(기업에 알리지 않음)
+router.get('/hidden-companies', requireAuth, requireRole('freelancer'), async (req, res) => {
+  res.json({ max: MAX_HIDDEN, companies: await listHiddenCompanies(req.user.id) });
+});
+
+router.post('/hidden-companies', requireAuth, requireRole('freelancer'), async (req, res) => {
+  const b = req.body || {};
+  const r = await addHiddenCompany(req.user.id, b.name, b.biz_no);
+  if (r.error) return res.status(r.status || 400).json({ error: r.error });
+  res.json({ ok: true, max: MAX_HIDDEN, companies: await listHiddenCompanies(req.user.id) });
+});
+
+router.delete('/hidden-companies/:id', requireAuth, requireRole('freelancer'), async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ error: '올바르지 않은 번호입니다.' });
+  await removeHiddenCompany(req.user.id, id);
+  res.json({ ok: true, max: MAX_HIDDEN, companies: await listHiddenCompanies(req.user.id) });
+});
+
 router.put('/seeking', requireAuth, requireRole('freelancer'), async (req, res) => {
   const prof = await get('SELECT user_id FROM freelancer_profiles WHERE user_id = ?', [req.user.id]);
   if (!prof) return res.status(400).json({ error: '프로필을 먼저 작성해주세요.' });

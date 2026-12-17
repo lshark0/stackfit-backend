@@ -7,6 +7,7 @@ const { recommendTalentsForJob, recommendJobsForProfile } = require('../recommen
 const { publicTalent } = require('../contact');
 const { getKimfreeDoneCounts } = require('../kimfreeHistory');
 const { blockedIdSet } = require('../blocks');
+const { excludedTalentSet } = require('../hiddenCompanies');
 
 const router = express.Router();
 wrapAllRoutes(router);
@@ -80,7 +81,7 @@ router.get('/talents', requireAuth, requireRole('company'), async (req, res) => 
   );
 
   const target = { ...job, stack: JSON.parse(job.stack_json), certs: JSON.parse(job.certs_json || '[]') };
-  const talents = await recommendTalentsForJob(target, parseLimit(req.query.limit), await blockedIdSet(req.user.id));
+  const talents = await recommendTalentsForJob(target, parseLimit(req.query.limit), await excludedTalentSet(req.user.id)); // 차단·보지 않을 기업 등록(개선-026) 제외
   const resumeOk = await resumeVisibleSet(req.user.id, talents.map((t) => t.user_id));
   const doneById = await getKimfreeDoneCounts(talents.map((t) => t.user_id)); // 김프리 완료 건수
   res.json({

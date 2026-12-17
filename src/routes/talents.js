@@ -11,8 +11,9 @@ const { publicTalent, contactFields } = require('../contact');
 const { addNotification } = require('../notify');
 const { scoreMatch } = require('../recommend');
 const { parseEducation } = require('../education');
-const { blockedIdSet, isBlockedBetween } = require('../blocks');
+const { isBlockedBetween } = require('../blocks');
 const { getKimfreeHistory, getKimfreeDoneCounts } = require('../kimfreeHistory');
+const { excludedTalentSet, isHiddenFromCompany } = require('../hiddenCompanies');
 
 const router = express.Router();
 wrapAllRoutes(router);
@@ -56,7 +57,7 @@ function recoFields(scoreJob, t, stack, rating) {
 router.get('/', requireAuth, requireRole('company'), async (req, res) => {
   const { q, category, jobId, grade, duty, seeking } = req.query;
   const rows = await all('SELECT * FROM freelancer_profiles');
-  const blocked = await blockedIdSet(req.user.id); // 차단 관계인 인재는 검색에서 뺌(개선-018)
+  const blocked = await excludedTalentSet(req.user.id); // 차단 관계·이 기업을 보지 않을 기업으로 등록한 인재는 검색에서 뺌(개선-018·026)
   let talents = rows.filter(t => !blocked.has(Number(t.user_id))).map(t => ({ ...t, stack: JSON.parse(t.stack_json) }));
 
   if (q) {
@@ -131,7 +132,7 @@ router.get('/recent-views', requireAuth, requireRole('company'), async (req, res
     [req.user.id]
   );
   // 차단 관계인 인재는 최근 본 인재에서도 뺍니다(검색·추천과 같은 기준, 개선-018 보완).
-  const blocked = await blockedIdSet(req.user.id);
+  const blocked = await excludedTalentSet(req.user.id); // 보지 않을 기업 등록(개선-026)도 함께 뺌
   if (blocked.size) rows = rows.filter((t) => !blocked.has(Number(t.user_id)));
   const proposalRows = await all('SELECT freelancer_id FROM proposals WHERE company_id = ?', [req.user.id]);
   const proposedIds = new Set(proposalRows.map(p => p.freelancer_id));
@@ -170,7 +171,7 @@ router.get('/saved', requireAuth, requireRole('company'), async (req, res) => {
     [req.user.id]
   );
   // 차단 관계인 인재는 관심 인재 목록에서 숨깁니다(저장 기록은 지우지 않아 차단을 풀면 다시 보임).
-  const blocked = await blockedIdSet(req.user.id);
+  const blocked = await excludedTalentSet(req.user.id); // 보지 않을 기업 등록(개선-026)도 함께 뺌
   if (blocked.size) rows = rows.filter((t) => !blocked.has(Number(t.user_id)));
   const proposalRows = await all('SELECT freelancer_id FROM proposals WHERE company_id = ?', [req.user.id]);
   const proposedIds = new Set(proposalRows.map(p => p.freelancer_id));
@@ -218,7 +219,7 @@ router.get('/:userId', requireAuth, requireRole('company'), async (req, res) => 
   if (!Number.isInteger(freelancerId)) return res.status(400).json({ error: '올바르지 않은 사용자 ID입니다.' });
 
   const t = await get('SELECT * FROM freelancer_profiles WHERE user_id = ?', [freelancerId]);
-  if (!t || await isBlockedBetween(req.user.id, freelancerId)) return res.status(404).json({ error: '프로필을 찾을 수 없습니다.' });
+  if (!t || await isBlockedBetween(req.user.id, freelancerId) || await isHiddenFromCompany(req.user.id, freelancerId)) return res.status(404).json({ error: '프로필을 찾을 수 없습니다.' });
   const myProposal = await get('SELECT status FROM proposals WHERE company_id=? AND freelancer_id=? ORDER BY id DESC LIMIT 1', [req.user.id, freelancerId]); // 다시 함께 일하기로 여러 건이면 최근 것
   const proposed = !!myProposal;
   const saved = !!(await get('SELECT id FROM saved_talents WHERE company_id=? AND freelancer_id=?', [req.user.id, freelancerId]));
