@@ -3266,6 +3266,13 @@ function jobListHtml(jobs){
 }
 /* ---- Job search / filter (partial refresh, keeps input focus) ---- */
 let jobQuery="", jobCat="전체", jobGrade="전체", jobDuty="", jobLocation="";
+let jobSort=""; // 공고 탐색 정렬(개선-028): ''(기본: 프리랜서 추천 점수 순·비로그인 최신순)·latest·deadline·start
+const JOB_SORT_LABELS = { latest:'최신 등록순', deadline:'마감 임박순', start:'투입 빠른 순' };
+// 목록 머리말: 고른 정렬 이름, 기본값이면 지금까지처럼 추천 점수 순/매칭률 순
+function jobSortLabel(jobs){
+  if(JOB_SORT_LABELS[jobSort]) return JOB_SORT_LABELS[jobSort];
+  return jobs.some(j=>j.score!=null) ? "추천 점수 순" : "매칭률 순";
+}
 async function refreshJobList(){
   const el = document.getElementById('jobList');
   if(!el) return;
@@ -3277,10 +3284,13 @@ async function refreshJobList(){
     if(jobGrade && jobGrade!=='전체') qs.set('grade', jobGrade);
     if(jobDuty) qs.set('duty', jobDuty);
     if(jobLocation) qs.set('location', jobLocation);
+    if(jobSort && state.role!=='company') qs.set('sort', jobSort);
     const data = await apiFetch('/jobs?' + qs.toString());
     // 검색·필터를 바꾸면 머리글의 'N개의 공고'도 결과 수에 맞춰 고칩니다.
     const sub = document.querySelector('.app-header .page-sub');
     if(sub) sub.textContent = `${data.jobs.length}개의 공고`;
+    const sortLbl = document.getElementById('jobSortLabel');
+    if(sortLbl) sortLbl.textContent = jobSortLabel(data.jobs);
     el.innerHTML = data.jobs.length ? jobListHtml(data.jobs) : emptyHtml('조건에 맞는 공고가 없어요', I.jobs);
   }catch(e){ el.innerHTML = emptyHtml(e.message, I.jobs); }
 }
@@ -4294,6 +4304,7 @@ async function screenJobs(){
   if(jobGrade && jobGrade!=='전체') qs.set('grade', jobGrade);
   if(jobDuty) qs.set('duty', jobDuty);
   if(jobLocation) qs.set('location', jobLocation);
+  if(jobSort && !isCompany) qs.set('sort', jobSort);
   const [data, recentJobs] = await Promise.all([
     apiFetch('/jobs?' + qs.toString()),
     isCompany ? Promise.resolve([]) : apiFetch('/jobs/recent-views').then(r=>r.jobs).catch(()=>[]),
@@ -4320,7 +4331,14 @@ async function screenJobs(){
     ${recentJobs.length ? `
     <div class="section-label">최근 본 공고</div>
     <div class="hrow">${recentJobs.map(miniJobCard).join('')}</div>` : ''}
-    <div class="section-label">${isCompany?"등록 현황":(data.jobs.some(j=>j.score!=null)?"추천 점수 순":"매칭률 순")}</div>
+    ${isCompany ? `<div class="section-label">등록 현황</div>` : `
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+      <div class="section-label" id="jobSortLabel">${jobSortLabel(data.jobs)}</div>
+      <select id="jobSortSel" class="form-input" aria-label="공고 정렬" style="width:auto; padding:7px 10px; font-size:12px;" onchange="jobSort=this.value; refreshJobList();">
+        <option value="" ${jobSort?'':'selected'}>${state.role==='freelancer'?'추천순':'기본순'}</option>
+        ${Object.entries(JOB_SORT_LABELS).map(([v,l])=>`<option value="${v}" ${v===jobSort?'selected':''}>${l}</option>`).join('')}
+      </select>
+    </div>`}
     ${!isCompany && data.jobs.some(j=>j.score!=null) ? `<div class="reco-legend">· <b>추천 점수(100점)</b>: 홈 '나에게 맞는 프로젝트'와 같은 기준이에요 — 스택(40) + 업무(10) + 등급(10) + 투입 시기(10) + 근무 형태·지역(10) + 자격증(5) + 기업 평점(10) + 보너스(5: 희망 단가 겹침 3, 사업자 확인 기업 2).</div>` : ''}
     <div id="jobList">${jobListHtml(data.jobs) || emptyArt(ART.noJobs, '조건에 맞는 공고가 없어요', '검색어나 필터를 바꿔보세요.')}</div>
   </div>

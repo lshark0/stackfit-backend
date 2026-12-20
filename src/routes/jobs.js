@@ -75,6 +75,30 @@ async function withCompanyAndStack(job) {
   return { ...baseJob(job, company ? company.name : null, rating), bizVerified: !!(company && company.biz_verified_at) };
 }
 
+// 공고 탐색 정렬(개선-028). rows는 최신 등록순으로 읽은 원래 순서입니다(최신순 기준).
+// - latest: 최신 등록순
+// - deadline: 마감일이 가까운 순(마감일 없는 '채용시 마감' 공고는 맨 뒤)
+// - start: 투입 예정일이 빠른 순(투입일 '협의'는 맨 뒤)
+const JOB_SORTS = ['latest', 'deadline', 'start'];
+function sortJobsBy(list, sort, rows) {
+  if (!JOB_SORTS.includes(sort)) return list;
+  const latestRank = new Map(rows.map((r, i) => [r.id, i]));
+  const base = new Map(list.map((j, i) => [j.id, i])); // 같은 값이면 지금 순서(추천 점수 순 등) 유지
+  const dateKey = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+  const byDate = (field) => (a, b) => {
+    // 이미 마감일이 지난 공고(비로그인 목록에 남아 있을 수 있음)는 마감 임박으로 보지 않고 뒤로 보냅니다.
+    const key = (j) => (field === 'deadline' && j.d_day === '마감' ? null : dateKey(j[field]));
+    const da = key(a), db = key(b);
+    if (da && db && da !== db) return da < db ? -1 : 1;
+    if (!da !== !db) return da ? -1 : 1; // 날짜 없는 공고는 뒤로
+    return base.get(a.id) - base.get(b.id);
+  };
+  if (sort === 'latest') list.sort((a, b) => latestRank.get(a.id) - latestRank.get(b.id));
+  else if (sort === 'deadline') list.sort(byDate('deadline'));
+  else if (sort === 'start') list.sort(byDate('start_date'));
+  return list;
+}
+
 // 마감일 문자열('YYYY-MM-DD')을 D-day 라벨로 변환 (잡코리아 스타일)
 function dDay(deadline) {
   if (!deadline) return '채용시 마감';
@@ -213,6 +237,11 @@ router.get('/', optionalAuth, async (req, res) => {
   // 프리랜서에게는 추천 점수가 높은 공고부터(같으면 스택 일치 순) 보여줍니다.
   if (req.user && req.user.role === 'freelancer') {
     result.sort((a, b) => ((b.score ?? -1) - (a.score ?? -1)) || (b.match - a.match));
+  }
+  // 공고 탐색 정렬(개선-028): 프리랜서·비로그인은 최신순·마감 임박순·투입 빠른 순을 고를 수 있습니다.
+  // (기본값은 지금과 같음 — 프리랜서는 추천 점수 순, 비로그인은 최신 등록순) 같은 값끼리는 기본 순서를 유지합니다.
+  if (!(req.user && req.user.role === 'company')) {
+    sortJobsBy(result, req.query.sort, rows);
   }
   // 기업의 '등록한 공고'는 모집 중인 공고를 위에, 마감된 공고(직접 마감·마감일 경과)를 아래에 둡니다.
   // 각 묶음 안에서는 기존 순서(최신 등록순)를 유지합니다.
