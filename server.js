@@ -5,6 +5,7 @@ const rateLimit = require('express-rate-limit');
 const { initDb, get, USE_POSTGRES } = require('./src/db');
 const { checkDeadlineAlerts, closeExpiredJobs } = require('./src/deadlineAlerts');
 const { checkProjectEndAlerts, checkNextProjectRecoAlerts } = require('./src/projectEndAlerts');
+const { checkSavedSearchAlerts } = require('./src/savedSearches');
 const { removeSeekingDeadlines } = require('./src/seeking');
 const { sendInterviewReminders } = require('./src/interviews');
 const { resumePendingReviews } = require('./src/careerReview');
@@ -447,6 +448,12 @@ async function main() {
   removeSeekingDeadlines().catch((e) => console.warn("[김프리] '찾는 중' 기한 없애기 실패:", e.message));
   runScheduledChecks();
   setInterval(runScheduledChecks, 6 * 60 * 60 * 1000);
+
+  // 저장한 검색 조건에 맞는 새 공고 알림(개선-029): 30분마다 확인하고, 회원마다 하루 한 번만(한국 시간 9~21시) 보냅니다.
+  const runSavedSearchAlerts = () => checkSavedSearchAlerts()
+    .catch((e) => console.warn('[김프리] 저장한 검색 조건 알림 확인 실패:', e.message));
+  runSavedSearchAlerts();
+  setInterval(runSavedSearchAlerts, 30 * 60 * 1000);
 
   // 인터뷰 1시간 전 알림: 5분마다 확인합니다.
   const runInterviewReminders = () => sendInterviewReminders()
