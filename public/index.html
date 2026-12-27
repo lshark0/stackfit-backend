@@ -3044,9 +3044,9 @@ function chatKeydown(ev, convId){
   else if(ev.key==='Escape' && chatEditId){ ev.preventDefault(); cancelEditMessage(); }
 }
 
-async function decideApplicant(jobId, applicationId, status){
+async function decideApplicant(jobId, applicationId, status, extra){
   try{
-    const r = await apiFetch(`/jobs/${jobId}/applicants/${applicationId}`, {method:'PATCH', body:{status}});
+    const r = await apiFetch(`/jobs/${jobId}/applicants/${applicationId}`, {method:'PATCH', body:{status, ...(extra||{})}});
     if(status==='accepted'){
       // 수락하면 프로젝트가 바로 생성되므로, 프로젝트 관리 화면으로 이동해 계약을 이어서 진행할 수 있게 합니다.
       // 모집 중인 공고면 마감할지 묻습니다('채용시 마감' 공고는 마감하지 않으면 공고 탐색에 계속 남습니다).
@@ -3065,6 +3065,54 @@ async function decideApplicant(jobId, applicationId, status){
     toast(status==='submitted' ? '불합격을 취소했어요. 다시 검토중 상태예요' : '불합격 처리했어요');
     go('applicants', jobId);
   }catch(e){ toast(e.message); }
+}
+// 불합격 처리(개선-030) — 사유와 '다음에 다시 지원해 주세요'를 골라 함께 전할 수 있습니다(둘 다 선택).
+let rejectReasons = [], rejectPick = '';
+function openRejectApplicant(jobId, applicationId){
+  rejectPick = '';
+  document.getElementById('confirmMsg').innerHTML = `
+    <div style="text-align:left;">
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+        <div style="font-size:17px; font-weight:800; color:var(--ink);">불합격 사유를 전할까요?</div>
+        <span onclick="closeConfirm()" style="cursor:pointer; color:var(--slate); padding:2px;">${I.x}</span>
+      </div>
+      <div style="font-size:12.5px; color:var(--slate); margin-bottom:12px;">고르지 않아도 돼요. 고르면 지원자에게 그대로 전달돼요.</div>
+      <div id="rejectReasonList" style="display:flex; flex-direction:column; gap:7px;">
+        ${rejectReasons.map((r,i)=>`<button type="button" class="btn btn-outline" aria-pressed="false" style="font-size:13px; padding:10px 12px; text-align:left;" onclick="pickRejectReason(${i})">${esc(r)}</button>`).join('')}
+      </div>
+      <label style="display:flex; align-items:center; gap:8px; margin-top:12px; font-size:13px; color:var(--ink); cursor:pointer;">
+        <input type="checkbox" id="rejectInvite" style="width:17px; height:17px; flex:0 0 auto;">'다음 프로젝트 때 다시 지원해 주세요'도 전하기
+      </label>
+      <button class="btn btn-primary" style="margin-top:14px; width:100%;" onclick="submitReject(${jobId}, ${applicationId})">불합격 처리</button>
+      <button class="btn btn-outline" style="margin-top:8px; width:100%;" onclick="closeConfirm()">취소</button>
+    </div>`;
+  const actions = document.querySelector('#confirmOverlay .confirm-actions');
+  if(actions) actions.style.display = 'none';
+  document.getElementById('confirmOverlay').classList.add('open');
+}
+// 고른 사유를 한 번 더 누르면 선택이 풀립니다.
+function pickRejectReason(i){
+  rejectPick = rejectPick === rejectReasons[i] ? '' : rejectReasons[i];
+  document.querySelectorAll('#rejectReasonList button').forEach((b, n) => {
+    const on = !!rejectPick && rejectReasons[n] === rejectPick;
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.style.borderColor = on ? 'var(--cyan)' : '';
+    b.style.color = on ? 'var(--cyan)' : '';
+    b.style.fontWeight = on ? '700' : '';
+  });
+}
+function submitReject(jobId, applicationId){
+  const rejectInvite = document.getElementById('rejectInvite').checked;
+  closeConfirm();
+  decideApplicant(jobId, applicationId, 'rejected', { rejectReason: rejectPick, rejectInvite });
+}
+// 불합격한 지원서에 붙는 사유 안내. 프리랜서(내 지원 현황)와 기업(지원자 관리)이 같은 내용을 봅니다.
+function rejectNoteBox(a, forCompany){
+  if(a.status!=='rejected' || (!a.reject_reason && !a.reject_invite)) return '';
+  return `<div class="reject-note-box" style="margin-top:10px; background:var(--paper-dim); border-radius:10px; padding:9px 11px; font-size:12.5px; color:var(--ink); line-height:1.6;">
+    ${a.reject_reason ? `<div><span style="color:var(--slate);">${forCompany?'전한 사유':'기업이 전한 사유'}</span> ${esc(a.reject_reason)}</div>` : ''}
+    ${a.reject_invite ? `<div style="font-weight:600; color:var(--blue-deep);">🤝 다음 프로젝트 때 다시 지원해 주세요</div>` : ''}
+  </div>`;
 }
 // 모집 마감·다시 열기(기업) — 마감하면 공고 탐색에서 내려가고 새 지원을 받지 않습니다. 지원자·프로젝트 기록은 그대로입니다.
 function closeJobPosting(jobId){
@@ -5464,6 +5512,8 @@ async function screenMyApplications(){
           <span class="im">${I.calendar}${(parseServerTime(a.created_at)||new Date()).toLocaleDateString('ko-KR',{year:'numeric',month:'long',day:'numeric'})} 지원</span>
         </div>
         ${appViewedLine(a)}
+        ${rejectNoteBox(a, false)}
+        ${a.status==='rejected' ? `<div style="margin-top:8px; font-size:12.5px; font-weight:700; color:var(--cyan);" onclick="event.stopPropagation(); go('jobs')">나와 맞는 다른 공고 보기 ›</div>` : ''}
         ${a.status==='accepted' ? `<div class="page-sub" style="margin-top:8px;">${acceptedProjectHint(a.projectState)}</div>` : ''}
         <button class="btn btn-outline qchat-open" style="margin-top:10px; display:flex; align-items:center; justify-content:center; gap:6px;" onclick="event.stopPropagation(); openCompanyChat(${a.company_id}, ${a.id}, '${jsAttrStr(a.org||'')}', '${jsAttrStr(a.title||'')}')">${I.chat}기업과 채팅하기</button>
       </div>`).join('') || emptyArt(ART.noJobs, '아직 지원한 공고가 없어요', '마음에 드는 공고에 지원해보세요.')}
@@ -5539,6 +5589,7 @@ async function screenAllApplicants(){
 async function screenApplicants(){
   const nc = await unreadCount();
   const data = await apiFetch('/jobs/' + state.param + '/applicants');
+  rejectReasons = data.rejectReasons || [];
   const badge = {
     submitted: `<span class="sbadge pending">${I.clockSm}검토중</span>`,
     accepted: `<span class="sbadge pass">${I.trophy}합격</span>`,
@@ -5573,9 +5624,10 @@ async function screenApplicants(){
         <button class="btn btn-outline qchat-open" style="margin-top:10px; display:flex; align-items:center; justify-content:center; gap:6px;" onclick="openQuickChat(${a.user_id}, ${state.param}, '${jsAttrStr(a.name)}')">${I.chat}채팅하기</button>
         ${a.status==='submitted'? `
           <div style="display:flex; gap:8px; margin-top:12px;">
-            <button class="btn btn-outline" onclick="decideApplicant(${state.param}, ${a.application_id}, 'rejected')">불합격</button>
+            <button class="btn btn-outline" onclick="openRejectApplicant(${state.param}, ${a.application_id})">불합격</button>
             <button class="btn btn-primary" onclick="decideApplicant(${state.param}, ${a.application_id}, 'accepted')">합격</button>
           </div>` : ''}
+        ${rejectNoteBox(a, true)}
         ${a.status==='rejected'? `
           <div style="display:flex; gap:8px; margin-top:12px;">
             <button class="btn btn-outline" onclick="decideApplicant(${state.param}, ${a.application_id}, 'submitted')">불합격 취소</button>

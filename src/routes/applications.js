@@ -139,7 +139,8 @@ async function ensureAcceptedProject(job, freelancerId) {
 router.get('/me/applications', requireAuth, requireRole('freelancer'), async (req, res) => {
   const rows = await all(
     `SELECT a.id AS application_id, a.status AS application_status, a.created_at,
-            a.note AS apply_note, a.available_from AS apply_available_from, a.viewed_at AS company_viewed_at, j.*, c.name AS org
+            a.note AS apply_note, a.available_from AS apply_available_from, a.viewed_at AS company_viewed_at,
+            a.reject_reason, a.reject_invite, j.*, c.name AS org
      FROM applications a
      JOIN jobs j ON j.id = a.job_id
      LEFT JOIN companies c ON c.user_id = j.company_id
@@ -209,7 +210,8 @@ router.get('/jobs/:id/applicants', requireAuth, requireRole('company'), async (r
   const jobStack = JSON.parse(job.stack_json);
   const rows = await all(
     `SELECT a.id AS application_id, a.status, a.created_at, a.freelancer_id,
-            a.note AS apply_note, a.available_from AS apply_available_from, a.viewed_at, f.*
+            a.note AS apply_note, a.available_from AS apply_available_from, a.viewed_at,
+            a.reject_reason, a.reject_invite, f.*
      FROM applications a LEFT JOIN freelancer_profiles f ON f.user_id = a.freelancer_id
      WHERE a.job_id = ? ORDER BY a.created_at DESC`,
     [req.params.id]
@@ -229,6 +231,7 @@ router.get('/jobs/:id/applicants', requireAuth, requireRole('company'), async (r
   }
   res.json({
     job: { id: job.id, title: job.title },
+    rejectReasons: REJECT_REASONS,
     applicants: rows.map(r => {
       const stack = r.stack_json ? JSON.parse(r.stack_json) : [];
       return {
@@ -248,10 +251,33 @@ router.get('/jobs/:id/applicants', requireAuth, requireRole('company'), async (r
   });
 });
 
+// 불합격 사유(개선-030) — 기업이 원할 때만 고르고, 지원자에게 그대로 전달됩니다.
+// 직접 입력은 받지 않습니다(연락처·부적절한 표현이 전달되지 않도록 정해진 문장만).
+const REJECT_REASONS = [
+  '필요한 기술·경력과 조금 달라요',
+  '투입 가능 시기가 맞지 않아요',
+  '단가 조건이 맞지 않아요',
+  '근무지·근무형태가 맞지 않아요',
+  '모집 인원이 모두 찼어요',
+  '프로젝트가 취소되거나 미뤄졌어요',
+];
+
+// 요청 본문의 불합격 사유를 확인합니다. 사유는 선택이라 비어 있으면 null, 목록에 없는 값이면 false를 돌려줍니다.
+function readReject(body) {
+  const { rejectReason, rejectInvite } = body || {};
+  const empty = rejectReason === undefined || rejectReason === null || rejectReason === '';
+  if (!empty && !REJECT_REASONS.includes(rejectReason)) return false;
+  return { reason: empty ? null : rejectReason, invite: rejectInvite === true };
+}
+
 // 지원 수락/거절 확정 처리(검토중 → 합격/불합격) 공통 로직.
 // 단일 처리(PATCH)와 일괄 처리(bulk) 라우트가 함께 사용합니다.
-async function applyDecision(job, application, status) {
-  await run('UPDATE applications SET status = ? WHERE id = ?', [status, application.id]);
+// reject: 불합격일 때만 쓰는 { reason, invite }. 합격·되돌리기에서는 남아 있던 사유를 지웁니다.
+async function applyDecision(job, application, status, reject = null) {
+  const rejected = status === 'rejected' && reject ? reject : { reason: null, invite: false };
+  await run('UPDATE applications SET status = ?, reject_reason = ?, reject_invite = ? WHERE id = ?', [
+    status, rejected.reason, rejected.invite ? 1 : 0, application.id,
+  ]);
 
   // 거절을 취소해 '검토중'으로 되돌린 경우에는 지원자에게 결과 알림을 보내지 않습니다.
   if (status === 'submitted') return;
@@ -259,7 +285,9 @@ async function applyDecision(job, application, status) {
   const resultTitle = status === 'accepted' ? '합격했어요!' : '지원 결과가 도착했어요';
   const resultBody = status === 'accepted'
     ? `"${job.title}" 공고에 합격하셨습니다. 프로젝트가 생성됐어요.`
-    : `"${job.title}" 공고에는 아쉽게도 채용이 어려워요.`;
+    : `"${job.title}" 공고에는 아쉽게도 채용이 어려워요.`
+      + (rejected.reason ? ` (사유: ${rejected.reason})` : '')
+      + (rejected.invite ? ' 기업이 다음 프로젝트 때 다시 지원해 달라고 전했어요.' : '');
   const resultLink = status === 'accepted' ? 'projects' : 'myApplications';
   await addNotification(application.freelancer_id, {
     tag: status === 'accepted' ? '합격' : '지원결과',
@@ -302,6 +330,8 @@ router.patch('/jobs/:jobId/applicants/bulk', requireAuth, requireRole('company')
   if (!Array.isArray(applicationIds) || !applicationIds.length) {
     return res.status(400).json({ error: '처리할 지원자를 선택해주세요.' });
   }
+  const reject = readReject(req.body);
+  if (reject === false) return res.status(400).json({ error: '불합격 사유를 목록에서 골라주세요.' });
   const job = await get('SELECT * FROM jobs WHERE id = ? AND company_id = ?', [req.params.jobId, req.user.id]);
   if (!job) return res.status(404).json({ error: '공고를 찾을 수 없습니다.' });
 
@@ -311,7 +341,7 @@ router.patch('/jobs/:jobId/applicants/bulk', requireAuth, requireRole('company')
     const application = await get('SELECT * FROM applications WHERE id = ? AND job_id = ?', [id, job.id]);
     if (!application) { skipped.push({ id, reason: '지원 내역을 찾을 수 없음' }); continue; }
     if (application.status !== 'submitted') { skipped.push({ id, reason: '이미 처리됨' }); continue; }
-    await applyDecision(job, application, status);
+    await applyDecision(job, application, status, reject);
     updated++;
   }
   res.json({ status, updated, skipped });
@@ -324,6 +354,8 @@ router.patch('/jobs/:jobId/applicants/:applicationId', requireAuth, requireRole(
   if (!['accepted', 'rejected', 'submitted'].includes(status)) {
     return res.status(400).json({ error: "status는 'accepted', 'rejected', 'submitted' 중 하나여야 합니다." });
   }
+  const reject = readReject(req.body);
+  if (reject === false) return res.status(400).json({ error: '불합격 사유를 목록에서 골라주세요.' });
   const job = await get('SELECT * FROM jobs WHERE id = ? AND company_id = ?', [req.params.jobId, req.user.id]);
   if (!job) return res.status(404).json({ error: '공고를 찾을 수 없습니다.' });
 
@@ -363,7 +395,7 @@ router.patch('/jobs/:jobId/applicants/:applicationId', requireAuth, requireRole(
     return res.json({ status });
   }
 
-  await applyDecision(job, application, status);
+  await applyDecision(job, application, status, reject);
   // jobOpen: 합격 뒤 화면에서 '모집을 마감할까요?'를 물을지 정하는 데 씁니다.
   res.json({ status, jobOpen: job.status === 'open' });
 });
