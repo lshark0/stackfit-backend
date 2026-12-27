@@ -16,8 +16,8 @@ const MATCH_STACK_MIN_SCORE = 60; // 총점이 이 이상이면 알림
 const MATCH_MAX_PER_JOB = 50;    // 공고 하나당 알림을 받는 최대 인원(점수 높은 순)
 const DAILY_CAP = 5;             // 프리랜서 한 명이 하루에 받는 새 공고 알림 최대 수(스팸 방지)
 
-const kstDayStart = () => {
-  const now = new Date(Date.now() + 9 * 3600 * 1000);
+const kstDayStart = (at = Date.now()) => {
+  const now = new Date(at + 9 * 3600 * 1000);
   const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - 9 * 3600 * 1000);
   return d.toISOString().slice(0, 19).replace('T', ' ');
 };
@@ -102,4 +102,4 @@ async function linkCrossInvite(newUserId, referrerId) {
   return null;
 }
 
-module.exports = { notifyNewJob, notifyNewJobLater, linkCrossInvite, MATCH_MIN_SCORE, DAILY_CAP };
+module.exports = { notifyNewJob, notifyNewJobLater, linkCrossInvite, MATCH_MIN_SCORE, DAILY_CAP, kstDayStart };

@@ -487,3 +487,18 @@ CREATE TABLE IF NOT EXISTS profile_hidden_companies (
 CREATE INDEX IF NOT EXISTS idx_profile_hidden_companies_user ON profile_hidden_companies(user_id);
 CREATE INDEX IF NOT EXISTS idx_profile_hidden_companies_key ON profile_hidden_companies(name_key);
 CREATE INDEX IF NOT EXISTS idx_profile_hidden_companies_biz ON profile_hidden_companies(biz_no);
+
+-- 내 검색 조건 저장(개선-029): 프리랜서가 공고 탐색 조건을 최대 3개 저장. 저장한 뒤 올라온 맞는 공고를 하루 한 번 모아 알림(빈 값은 조건 없음)
+CREATE TABLE IF NOT EXISTS job_saved_searches (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  q            TEXT NOT NULL DEFAULT '',
+  category     TEXT NOT NULL DEFAULT '',
+  grade        TEXT NOT NULL DEFAULT '',
+  duty         TEXT NOT NULL DEFAULT '',
+  location     TEXT NOT NULL DEFAULT '',
+  last_job_id  INTEGER NOT NULL DEFAULT 0,  -- 여기까지의 공고는 확인함(이후 번호만 새 공고로 봄)
+  last_sent_on TEXT,                        -- 마지막으로 알린 날(한국 시간 YYYY-MM-DD)
+  created_at   TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_job_saved_searches_user ON job_saved_searches(user_id);

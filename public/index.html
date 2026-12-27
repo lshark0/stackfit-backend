@@ -3273,9 +3273,61 @@ function jobSortLabel(jobs){
   if(JOB_SORT_LABELS[jobSort]) return JOB_SORT_LABELS[jobSort];
   return jobs.some(j=>j.score!=null) ? "추천 점수 순" : "매칭률 순";
 }
+/* 내 검색 조건 저장(개선-029): 프리랜서가 지금 쓰는 검색어·분야·등급·업무·근무지를 최대 3개 저장, 맞는 새 공고는 하루 한 번 모아 알림 */
+let savedSearches = { max:3, alertsOn:true, searches:[] };
+const currentJobCond = () => ({ q:jobQuery.trim(), category:jobCat==='전체'?'':jobCat, grade:jobGrade==='전체'?'':jobGrade, duty:jobDuty, location:jobLocation });
+const sameJobCond = (a, b) => a.q.toLowerCase()===b.q.toLowerCase() && ['category','grade','duty','location'].every(k => a[k]===b[k]);
+function savedSearchHtml(){
+  const list = savedSearches.searches, cur = currentJobCond();
+  const hasCond = Object.values(cur).some(Boolean);
+  const active = hasCond && list.find(s => sameJobCond(s, cur));
+  if(!list.length && !hasCond) return '';
+  return `
+    ${list.length ? `<div class="chip-row" style="margin:0 0 6px; align-items:center;">
+      <span style="flex:0 0 auto; font-size:12px; font-weight:700; color:var(--ink);">내 조건</span>
+      ${list.map(s=>`<div class="chip ${s===active?'active':''}" onclick="applySavedSearch(${Number(s.id)})">${esc(s.label)}<span role="button" aria-label="조건 삭제" style="margin-left:4px; padding:4px 0 4px 6px;" onclick="event.stopPropagation(); removeSavedSearch(${Number(s.id)})">✕</span></div>`).join('')}
+    </div>` : ''}
+    ${hasCond && !active ? (list.length < savedSearches.max
+      ? `<button class="btn btn-outline" style="width:100%; padding:9px 12px; font-size:12.5px;" onclick="saveCurrentSearch(this)">이 조건 저장하고 새 공고 알림 받기</button>`
+      : `<div class="page-sub">조건은 최대 ${savedSearches.max}개까지 저장돼요. 하나를 지우면 지금 조건을 저장할 수 있어요.</div>`) : ''}
+    ${list.length ? `<div class="page-sub" style="margin-top:4px;">${savedSearches.alertsOn
+      ? '조건에 맞는 새 공고가 올라오면 하루 한 번 모아서 알려드려요.'
+      : `새 공고 알림이 꺼져 있어 알림은 가지 않아요. <b onclick="go('proposalSettings')" style="color:var(--ink); text-decoration:underline; cursor:pointer;">알림 켜기</b>`}</div>` : ''}`;
+}
+function updateSavedSearchBox(){
+  const el = document.getElementById('savedSearchBox');
+  if(el) el.innerHTML = savedSearchHtml();
+}
+function setJobCond(s){
+  jobQuery = s.q; jobCat = s.category || '전체'; jobGrade = s.grade || '전체'; jobDuty = s.duty; jobLocation = s.location;
+}
+function applySavedSearch(id){
+  const s = savedSearches.searches.find(x => Number(x.id) === id);
+  if(!s) return;
+  setJobCond(s);
+  render();
+}
+async function saveCurrentSearch(el){
+  if(el) el.disabled = true;
+  try{
+    savedSearches = await apiFetch('/jobs/saved-searches', {method:'POST', body:currentJobCond()});
+    toast('조건을 저장했어요');
+  }catch(e){ toast(e.message); }
+  updateSavedSearchBox();
+}
+function removeSavedSearch(id){
+  showConfirm('저장한 조건을 지울까요?\n이 조건의 새 공고 알림도 멈춰요.', async () => {
+    try{
+      savedSearches = await apiFetch(`/jobs/saved-searches/${id}`, {method:'DELETE'});
+      toast('조건을 지웠어요');
+    }catch(e){ toast(e.message); }
+    updateSavedSearchBox();
+  });
+}
 async function refreshJobList(){
   const el = document.getElementById('jobList');
   if(!el) return;
+  updateSavedSearchBox();
   el.innerHTML = `<div class="spinner-txt" style="padding:20px 0; text-align:center;">검색 중...</div>`;
   try{
     const qs = new URLSearchParams();
@@ -4298,6 +4350,16 @@ async function screenHome(){
 async function screenJobs(){
   const nc = await unreadCount();
   const isCompany = state.role==="company";
+  if(state.role==='freelancer'){
+    savedSearches = await apiFetch('/jobs/saved-searches').catch(()=>({ max:3, alertsOn:true, searches:[] }));
+    // 알림에서 온 경우(jobs:조건번호) 저장한 조건을 한 번 적용합니다. 그 뒤에는 화면에서 고른 조건을 따릅니다.
+    if(state.param && state.screen==='jobs'){
+      const s = savedSearches.searches.find(x => Number(x.id) === Number(state.param));
+      if(s){ setJobCond(s); jobSort = 'latest'; }
+      state.param = null;
+      history.replaceState({screen:'jobs', param:null}, '', location.pathname);
+    }
+  }
   const qs = new URLSearchParams();
   if(jobQuery) qs.set('q', jobQuery);
   if(jobCat && jobCat!=='전체') qs.set('category', jobCat);
@@ -4311,7 +4373,7 @@ async function screenJobs(){
   ]);
   const cats = ["전체", ...Object.keys(STACK_CATALOG)];
   const grades = ["전체","초급","중급","고급"];
-  const duties = ["","PM","PL","TA","SA","DBA","개발자","QA","보안","감리","기타"];
+  const duties = ["", ...DUTY_OPTIONS]; // 공고 등록과 같은 업무 목록
   return `${statusbar()}${header(isCompany?"등록한 공고":"공고 탐색", `${data.jobs.length}개의 공고`,{}, nc)}
   <div class="content">
     <div class="search-box">${I.search}<input value="${esc(jobQuery)}" placeholder="제목, 기업명, 기술스택 검색" oninput="onJobSearch(this.value)"></div>
@@ -4328,6 +4390,7 @@ async function screenJobs(){
         ${LOCATION_OPTIONS.map(r=>`<option value="${r}" ${r===jobLocation?'selected':''}>${locationLabel(r)}</option>`).join('')}
       </select>
     </div>
+    ${state.role==='freelancer' ? `<div id="savedSearchBox" style="margin:0 0 10px;">${savedSearchHtml()}</div>` : ''}
     ${recentJobs.length ? `
     <div class="section-label">최근 본 공고</div>
     <div class="hrow">${recentJobs.map(miniJobCard).join('')}</div>` : ''}
@@ -5119,7 +5182,7 @@ async function screenProposalSettings(){
       seekingOn, "setSeekingSetting(this.checked, this)")}
 
     <div class="section-label with-ic" style="margin-top:18px;">${I.bell || I.sent}새 공고 알림</div>
-    ${row('내 기술에 맞는 새 공고 알림', '기술이 맞는 공고나 관심 기업의 공고가 올라오면 알려드려요 (하루 최대 5건)', Number(p.job_alerts ?? 1) === 1, "setProposalSetting('job_alerts', this.checked, this)")}
+    ${row('내 기술에 맞는 새 공고 알림', '기술이 맞는 공고, 관심 기업의 공고, 공고 탐색에서 저장한 조건에 맞는 공고가 올라오면 알려드려요 (하루 최대 5건)', Number(p.job_alerts ?? 1) === 1, "setProposalSetting('job_alerts', this.checked, this)")}
 
     <div class="section-label with-ic" style="margin-top:18px;">${I.sparkle}AI 추천 이유 설명</div>
     ${row('기업의 AI 추천 이유 설명 허용', '기업이 추천 인재 카드에서 \'AI가 이유 설명\'을 누르면 내 프로필(이름·연락처 제외)로 AI가 공고와 맞는 이유를 설명해요. 끄면 기업에게 설명이 만들어지지 않아요.', Number(p.ai_reason ?? 1) === 1, "setProposalSetting('ai_reason', this.checked, this)")}
