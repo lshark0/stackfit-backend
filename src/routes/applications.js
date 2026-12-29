@@ -253,12 +253,13 @@ router.get('/jobs/:id/applicants', requireAuth, requireRole('company'), async (r
 
 // 불합격 사유(개선-030) — 기업이 원할 때만 고르고, 지원자에게 그대로 전달됩니다.
 // 직접 입력은 받지 않습니다(연락처·부적절한 표현이 전달되지 않도록 정해진 문장만).
+const REASON_FILLED = '모집 인원이 모두 찼어요'; // 모집 마감 때 한 번에 안내할 사유(개선-031)
 const REJECT_REASONS = [
   '필요한 기술·경력과 조금 달라요',
   '투입 가능 시기가 맞지 않아요',
   '단가 조건이 맞지 않아요',
   '근무지·근무형태가 맞지 않아요',
-  '모집 인원이 모두 찼어요',
+  REASON_FILLED,
   '프로젝트가 취소되거나 미뤄졌어요',
 ];
 
@@ -318,6 +319,17 @@ async function applyDecision(job, application, status, reject = null) {
     }
   }
 }
+
+// 아직 결과를 정하지 않은(검토중) 지원자 (기업 전용, 개선-031) — 모집을 마감할 때 결과를 함께 알릴지 묻는 데 씁니다.
+// 지원자 목록 API와 달리 지원서를 '확인'한 것으로 기록하지 않습니다. unviewed: 아직 열어 보지 않은 지원서 수.
+router.get('/jobs/:id/pending-applicants', requireAuth, requireRole('company'), async (req, res) => {
+  const jobId = Number(req.params.id);
+  if (!Number.isInteger(jobId)) return res.status(400).json({ error: '올바르지 않은 공고 ID입니다.' });
+  const job = await get('SELECT id FROM jobs WHERE id = ? AND company_id = ?', [jobId, req.user.id]);
+  if (!job) return res.status(404).json({ error: '공고를 찾을 수 없습니다.' });
+  const rows = await all("SELECT id, viewed_at FROM applications WHERE job_id = ? AND status = 'submitted' ORDER BY id", [job.id]);
+  res.json({ ids: rows.map(r => r.id), unviewed: rows.filter(r => !r.viewed_at).length, rejectReason: REASON_FILLED });
+});
 
 // 잡코리아 스타일: 지원자 일괄 처리 — 검토중인 여러 명을 한 번에 합격/불합격 처리합니다.
 // 이미 합격/불합격/취소 등으로 처리된 건은 건너뛰고(스킵 사유를 함께 반환), 검토중인 건만 반영합니다.
